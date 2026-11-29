@@ -10,7 +10,7 @@ A small file browser for a folder named **stuff** beside the app. It recursively
       documents/
       any files you want to find and open
 
-The app creates stuff/ and stuff/backups/ on first launch. Put files in stuff/ or any subfolder. The backups folder is reserved and excluded from search results.
+The app creates stuff/ and stuff/backups/ on first launch. Put files in stuff/ or any subfolder. The backups folder and the hidden `.file_browser_state.json` metadata file are reserved and excluded from search results. Completed files are hidden from normal search but remain on disk and can be viewed with **Show completed**. Click the **Done** cell beside a result to mark or unmark it. Click the **Difficulty / performance** cell to set two independent 1–10 ratings; 1 means easy/poor and 10 means hard/excellent.
 
 When running from source, stuff/ is beside app.py. When running the packaged executable, stuff/ is beside FileBrowser.exe (not in PyInstaller's temporary extraction directory). Move the executable and its data folder together to retain the files and backups.
 
