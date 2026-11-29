@@ -37,6 +37,25 @@ class FileStoreTests(unittest.TestCase):
         self.store.set_file_state(first, completed=False)
         self.assertEqual(self.store.search(""), [first, second])
 
+    def test_clear_file_ratings_preserves_completion_state(self) -> None:
+        target = self.root / "rated.txt"
+        target.write_text("content", encoding="utf-8")
+        self.store.set_file_state(target, completed=True, difficulty=8, performance=9)
+        self.store.clear_file_ratings(target)
+        state = self.store.file_state(target)
+        self.assertTrue(state["completed"])
+        self.assertNotIn("difficulty", state)
+        self.assertNotIn("performance", state)
+
+    def test_recent_files_are_sorted_newest_first(self) -> None:
+        first = self.root / "first.txt"
+        second = self.root / "second.txt"
+        first.write_text("one", encoding="utf-8")
+        second.write_text("two", encoding="utf-8")
+        self.store.record_opened(first)
+        self.store.record_opened(second)
+        recent = self.store.recent_files()
+        self.assertEqual([path for path, _ in recent], [second, first])
     def test_file_ratings_are_persisted_and_validated(self) -> None:
         target = self.root / "rated.txt"
         target.write_text("content", encoding="utf-8")
