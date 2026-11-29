@@ -57,7 +57,7 @@ if exist "build" rmdir /s /q "build"
 if exist "FileBrowse.spec" del /f /q "FileBrowse.spec"
 
 echo [8/8] Packaging with embedded FB icon...
-call ".venv-build\Scripts\python.exe" -u -m PyInstaller --noconfirm --clean --onefile --windowed --name FileBrowse --icon "%CD%\FileBrowse.ico" --add-data "%CD%\FileBrowse.ico;." --distpath "%CD%\dist" --workpath "%CD%\build" app.py
+call ".venv-build\Scripts\python.exe" -u -m PyInstaller --noconfirm --clean --onefile --windowed --name FileBrowse --icon "%CD%\FileBrowse.ico" --add-data "%CD%\FileBrowse.ico;." --hidden-import=win32com.client --hidden-import=pythoncom --hidden-import=pywintypes --distpath "%CD%\dist" --workpath "%CD%\build" app.py
 if errorlevel 1 goto :failed
 if not exist "dist\FileBrowse.exe" (
     echo ERROR: PyInstaller did not create dist\FileBrowse.exe.
