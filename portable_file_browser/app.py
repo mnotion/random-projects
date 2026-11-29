@@ -372,27 +372,31 @@ class FileBrowserApp:
         frame.pack(fill="both", expand=True, padx=16, pady=16)
         ttk.Label(frame, text="Rate this file", style="DialogHeader.TLabel").pack(anchor="w")
         ttk.Label(frame, text=path.name, style="Muted.TLabel").pack(anchor="w", pady=(4, 20))
-        difficulty = tk.IntVar(value=int(state.get("difficulty", 5)))
-        performance = tk.IntVar(value=int(state.get("performance", 5)))
+        difficulty = tk.DoubleVar(value=float(state.get("difficulty", 5)))
+        performance = tk.DoubleVar(value=float(state.get("performance", 5)))
         ttk.Label(frame, text="DIFFICULTY", style="Section.TLabel").pack(anchor="w")
         ttk.Label(frame, text="1 = easy     ·     10 = hard", style="Muted.TLabel").pack(anchor="w", pady=(3, 4))
         difficulty_row = ttk.Frame(frame, style="Panel.TFrame")
         difficulty_row.pack(fill="x")
-        ttk.Scale(difficulty_row, from_=1, to=10, variable=difficulty,
-                  orient="horizontal").pack(side="left", fill="x", expand=True)
-        ttk.Label(difficulty_row, textvariable=difficulty, style="Section.TLabel",
+        difficulty_value = tk.StringVar(value=str(round(difficulty.get())))
+        ttk.Scale(difficulty_row, from_=1, to=10, variable=difficulty, orient="horizontal",
+                  command=lambda value: difficulty_value.set(str(round(float(value))))).pack(
+                      side="left", fill="x", expand=True)
+        ttk.Label(difficulty_row, textvariable=difficulty_value, style="Section.TLabel",
                   width=3, anchor="e").pack(side="right", padx=(10, 0))
         ttk.Label(frame, text="PERFORMANCE", style="Section.TLabel").pack(anchor="w", pady=(18, 0))
         ttk.Label(frame, text="1 = poor     ·     10 = excellent", style="Muted.TLabel").pack(anchor="w", pady=(3, 4))
         performance_row = ttk.Frame(frame, style="Panel.TFrame")
         performance_row.pack(fill="x")
-        ttk.Scale(performance_row, from_=1, to=10, variable=performance,
-                  orient="horizontal").pack(side="left", fill="x", expand=True)
-        ttk.Label(performance_row, textvariable=performance, style="Section.TLabel",
+        performance_value = tk.StringVar(value=str(round(performance.get())))
+        ttk.Scale(performance_row, from_=1, to=10, variable=performance, orient="horizontal",
+                  command=lambda value: performance_value.set(str(round(float(value))))).pack(
+                      side="left", fill="x", expand=True)
+        ttk.Label(performance_row, textvariable=performance_value, style="Section.TLabel",
                   width=3, anchor="e").pack(side="right", padx=(10, 0))
 
         def save_ratings() -> None:
-            self.store.set_file_state(path, difficulty=difficulty.get(), performance=performance.get())
+            self.store.set_file_state(path, difficulty=round(difficulty.get()), performance=round(performance.get()))
             dialog.destroy()
             self.refresh()
 
