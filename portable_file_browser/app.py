@@ -94,6 +94,44 @@ def find_onenote_executable() -> Path | None:
     return None
 
 
+def find_pdf_viewer() -> Path | None:
+    """Find Microsoft Edge or Chrome so PDFs are not accidentally opened in Word."""
+    if sys.platform != "win32":
+        return None
+    roots = (
+        os.environ.get("ProgramFiles"),
+        os.environ.get("ProgramFiles(x86)"),
+        os.environ.get("LOCALAPPDATA"),
+    )
+    relative_paths = (
+        Path("Microsoft/Edge/Application/msedge.exe"),
+        Path("Google/Chrome/Application/chrome.exe"),
+    )
+    for root in roots:
+        if root:
+            for relative in relative_paths:
+                candidate = Path(root) / relative
+                if candidate.is_file():
+                    return candidate
+    return None
+
+
+def open_pdf_file(path: Path) -> None:
+    """Open a verified PDF in a browser PDF viewer, never via Word's association."""
+    path = path.resolve(strict=True)
+    if path.suffix.casefold() != ".pdf":
+        raise ValueError("The output file is not a PDF.")
+    if sys.platform == "win32":
+        viewer = find_pdf_viewer()
+        if viewer is None:
+            raise FileNotFoundError(
+                "Microsoft Edge or Google Chrome was not found. Install one to view PDFs."
+            )
+        subprocess.Popen([str(viewer), str(path)], close_fds=True)
+    else:
+        open_with_system(path)
+
+
 def open_with_system(path: Path) -> None:
     """Open a file or folder using the operating system's default handler."""
     path = path.resolve(strict=True)
@@ -694,7 +732,7 @@ class FileBrowserApp:
             return
         if path.suffix.casefold() == ".pdf":
             try:
-                open_with_system(path)
+                open_pdf_file(path)
                 self._record_open(path)
             except Exception as error:
                 messagebox.showerror("Could not open PDF", str(error), parent=self.root)
@@ -824,7 +862,7 @@ class FileBrowserApp:
                     backup=str(backup.relative_to(self.store.root)) if backup else None,
                     atomic_replace=True,
                 )
-                open_with_system(pdf_path)
+                open_pdf_file(pdf_path)
                 self._record_open(pdf_path)
             except Exception as error:
                 temporary_pdf.unlink(missing_ok=True)
