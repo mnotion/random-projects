@@ -110,7 +110,7 @@ class FileStore:
     def recent_files(self) -> list[tuple[Path, str]]:
         """Return existing files opened through the app, newest first."""
         recent: list[tuple[Path, str]] = []
-        for relative, state in self._state.items():
+        for relative, state in list(self._state.items()):
             if not isinstance(state, dict):
                 continue
             opened_at = state.get("opened_at")
