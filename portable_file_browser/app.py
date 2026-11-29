@@ -61,6 +61,36 @@ def find_word_executable() -> Path | None:
     return None
 
 
+def find_onenote_executable() -> Path | None:
+    """Find the desktop OneNote executable through registration and Office paths."""
+    if sys.platform != "win32":
+        return None
+    keys = (
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\ONENOTE.EXE"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\App Paths\\ONENOTE.EXE"),
+        (winreg.HKEY_CURRENT_USER, r"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\ONENOTE.EXE"),
+    )
+    for hive, key in keys:
+        try:
+            with winreg.OpenKey(hive, key) as reg:
+                value, _ = winreg.QueryValueEx(reg, "")
+                exe = Path(value.strip('"'))
+                if exe.is_file():
+                    return exe
+        except OSError:
+            pass
+    for root in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")):
+        if root:
+            for rel in (
+                r"Microsoft Office\\root\\Office16\\ONENOTE.EXE",
+                r"Microsoft Office\\Office16\\ONENOTE.EXE",
+            ):
+                exe = Path(root) / rel
+                if exe.is_file():
+                    return exe
+    return None
+
+
 def open_with_system(path: Path) -> None:
     """Open a file or folder using the operating system's default handler."""
     path = path.resolve(strict=True)
@@ -250,6 +280,7 @@ class FileBrowserApp:
         actions_panel.pack(fill="x", pady=(22, 0))
         RoundedButton(actions_panel, "Open file", self.open_selected, primary=True).pack(side="left")
         RoundedButton(actions_panel, "Open with Word", self.open_with_word).pack(side="left", padx=(9, 0))
+        RoundedButton(actions_panel, "Open with OneNote", self.open_with_onenote).pack(side="left", padx=(9, 0))
         RoundedButton(actions_panel, "Recents", self.show_recents).pack(side="left", padx=(9, 0))
         RoundedButton(actions_panel, "Edit text", self.edit_selected).pack(side="left", padx=(9, 0))
         RoundedButton(actions_panel, "Open folder", self.open_data_folder).pack(side="right")
@@ -656,6 +687,30 @@ class FileBrowserApp:
             self._record_open(path)
         except OSError as error:
             messagebox.showerror("Could not open with Word", str(error), parent=self.root)
+
+    def open_with_onenote(self) -> None:
+        self._log("open_with_onenote_button_clicked")
+        path = self.selected_path()
+        if path is None:
+            messagebox.showinfo("Open with OneNote", "Select a file first.", parent=self.root)
+            return
+        if sys.platform != "win32":
+            messagebox.showerror("Microsoft OneNote", "This button requires OneNote on Windows.", parent=self.root)
+            return
+        onenote = find_onenote_executable()
+        if onenote is None:
+            messagebox.showerror(
+                "Microsoft OneNote not found",
+                "Could not locate the desktop ONENOTE.EXE. The Microsoft Store version may not expose a file-opening executable.",
+                parent=self.root,
+            )
+            return
+        try:
+            subprocess.Popen([str(onenote), str(path)], close_fds=True)
+            self._record_open(path)
+            self._log("file_opened_with_onenote", file=str(path.relative_to(self.store.root)), name=path.name)
+        except OSError as error:
+            messagebox.showerror("Could not open with OneNote", str(error), parent=self.root)
 
     def open_data_folder(self) -> None:
         self._log("data_folder_open_requested", folder=str(self.store.root))
