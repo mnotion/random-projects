@@ -281,7 +281,7 @@ class FileBrowserApp:
         self._row_data = []
         actions_panel = ttk.Frame(outer, style="App.TFrame")
         actions_panel.pack(fill="x", pady=(22, 0))
-        RoundedButton(actions_panel, "Open as PDF", self.open_as_pdf, primary=True).pack(side="left")
+        RoundedButton(actions_panel, "Open as PDF", self.open_as_pdf).pack(side="left")
         RoundedButton(actions_panel, "Open with Word", self.open_with_word).pack(side="left", padx=(9, 0))
         RoundedButton(actions_panel, "Open with OneNote", self.open_with_onenote).pack(side="left", padx=(9, 0))
         RoundedButton(actions_panel, "Recents", self.show_recents).pack(side="left", padx=(9, 0))
