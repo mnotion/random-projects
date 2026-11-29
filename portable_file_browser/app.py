@@ -12,6 +12,7 @@ except ImportError:  # Non-Windows development environments
     winreg = None
 from pathlib import Path
 from tkinter import messagebox, ttk
+import tkinter.font as tkfont
 
 from file_store import FileChangedError, FileStore, TEXT_EXTENSIONS
 
@@ -245,12 +246,7 @@ class FileBrowserApp:
         RoundedButton(actions_panel, "Edit text", self.edit_selected).pack(side="left", padx=(9, 0))
         RoundedButton(actions_panel, "Open folder", self.open_data_folder).pack(side="right")
 
-        footer = ttk.Frame(outer, style="App.TFrame")
-        footer.pack(fill="x", pady=(20, 0))
         self.status = tk.StringVar(value="Ready")
-        ttk.Label(footer, textvariable=self.status, style="Status.TLabel").pack(side="left")
-        ttk.Label(footer, text="Double-click a file to open it",
-                  style="Status.TLabel").pack(side="right")
 
         self.refresh()
         self.search_entry.focus_set()
@@ -301,13 +297,30 @@ class FileBrowserApp:
             return self.GREEN if score <= 3 else ("#ff626b" if score >= 7 else self.GOLD)
         return self.GREEN if score >= 7 else ("#ff626b" if score < 4 else self.GOLD)
 
+    @staticmethod
+    def _fit_cell_text(value, font, max_width):
+        text = str(value)
+        if font.measure(text) <= max_width:
+            return text
+        ellipsis = "…"
+        while text and font.measure(text + ellipsis) > max_width:
+            text = text[:-1]
+        return text + ellipsis if text else ellipsis
+
     def _draw_rows(self, _event=None):
         if not hasattr(self, "_row_data"):
             return
         canvas = self.results
         canvas.delete("all")
         width = max(canvas.winfo_width(), 600)
-        row_height = 40
+        count = len(self._row_data)
+        font_size = 9 if count <= 30 else (8 if count <= 60 else (7 if count <= 120 else 6))
+        row_height = 40 if count <= 60 else (36 if count <= 150 else 32)
+        self._row_height = row_height
+        regular_font = tkfont.Font(family="Segoe UI", size=font_size)
+        name_font = tkfont.Font(family="Segoe UI Semibold", size=font_size)
+        score_font = tkfont.Font(family="Segoe UI Semibold", size=font_size)
+        check_font = tkfont.Font(family="Segoe UI Semibold", size=font_size + 1)
         ratios = (0.25, 0.43, 0.09, 0.10, 0.13)
         edges = [0]
         for ratio in ratios:
@@ -347,7 +360,7 @@ class FileBrowserApp:
         canvas.configure(scrollregion=(0, 0, width, max(len(self._row_data)*row_height, canvas.winfo_height())))
 
     def _table_hover(self, event):
-        row = int(self.results.canvasy(event.y) // 40)
+        row = int(self.results.canvasy(event.y) // self._row_height)
         if row == self._hover_row:
             return
         self._clear_table_hover()
