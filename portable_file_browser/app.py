@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+from datetime import datetime
 import os
 import subprocess
 import sys
@@ -242,7 +243,7 @@ class FileBrowserApp:
         actions_panel.pack(fill="x", pady=(22, 0))
         RoundedButton(actions_panel, "Open file", self.open_selected, primary=True).pack(side="left")
         RoundedButton(actions_panel, "Open with Word", self.open_with_word).pack(side="left", padx=(9, 0))
-        RoundedButton(actions_panel, "Open with Journal", self.open_with_journal).pack(side="left", padx=(9, 0))
+        RoundedButton(actions_panel, "Recents", self.show_recents).pack(side="left", padx=(9, 0))
         RoundedButton(actions_panel, "Edit text", self.edit_selected).pack(side="left", padx=(9, 0))
         RoundedButton(actions_panel, "Open folder", self.open_data_folder).pack(side="right")
 
@@ -478,9 +479,65 @@ class FileBrowserApp:
         dialog.geometry(f"+{x}+{y}")
 
     def selected_path(self) -> Path | None:
-        selection = self.results.selection()
-        return self._visible_paths.get(selection[0]) if selection else None
+        if self._selected_item is None or self._selected_item >= len(self._row_data):
+            return None
+        return self._row_data[self._selected_item]["path"]
 
+    def _record_open(self, path: Path) -> None:
+        try:
+            self.store.record_opened(path)
+        except (OSError, ValueError):
+            pass
+
+    def show_recents(self) -> None:
+        recent = self.store.recent_files()
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Recently opened")
+        dialog.geometry("760x680")
+        dialog.minsize(560, 420)
+        dialog.configure(background=self.BG)
+        dialog.transient(self.root)
+        shell = ttk.Frame(dialog, style="App.TFrame", padding=22)
+        shell.pack(fill="both", expand=True)
+        ttk.Label(shell, text="RECENTS", style="DialogHeader.TLabel").pack(anchor="w", pady=(0, 14))
+        if not recent:
+            ttk.Label(shell, text="Files opened through this app will appear here.", style="Subtitle.TLabel").pack(anchor="w")
+            return
+        area = ttk.Frame(shell, style="Panel.TFrame", padding=10)
+        area.pack(fill="both", expand=True)
+        canvas = tk.Canvas(area, bg=self.PANEL, highlightthickness=0, bd=0)
+        scroll = ttk.Scrollbar(area, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=scroll.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        scroll.pack(side="right", fill="y")
+        tiles = tk.Frame(canvas, bg=self.PANEL)
+        window_id = canvas.create_window((0, 0), window=tiles, anchor="nw")
+        tiles.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(window_id, width=e.width))
+        for path, opened_at in recent:
+            tile = tk.Frame(tiles, bg="#172235", padx=14, pady=10, highlightthickness=1, highlightbackground=self.BORDER)
+            tile.pack(fill="x", pady=5)
+            try:
+                stamp = datetime.fromisoformat(opened_at.replace("Z", "+00:00")).astimezone().strftime("%d %b %Y  ·  %H:%M:%S")
+            except (ValueError, TypeError):
+                stamp = opened_at
+            tk.Label(tile, text=stamp, bg="#172235", fg=self.MUTED, font=("Segoe UI", 9)).pack(anchor="w")
+            name_label = tk.Label(tile, text=path.name, bg="#172235", fg=self.GOLD, font=("Segoe UI Semibold", 11), cursor="hand2", anchor="w")
+            name_label.pack(fill="x", pady=(3, 0))
+            location_label = tk.Label(tile, text=path.relative_to(self.store.root).as_posix(), bg="#172235", fg=self.MUTED, font=("Segoe UI", 9), anchor="w")
+            location_label.pack(fill="x")
+            def open_recent(_event=None, target=path):
+                try:
+                    open_with_system(target)
+                    self._record_open(target)
+                    dialog.destroy()
+                except Exception as error:
+                    messagebox.showerror("Could not open file", str(error), parent=dialog)
+            for widget in (tile, name_label, location_label):
+                widget.bind("<Button-1>", open_recent)
+        canvas.bind("<MouseWheel>", lambda e: (canvas.yview_scroll(-1 if e.delta > 0 else 1, "units"), "break"))
+        canvas.bind("<Button-4>", lambda _e: canvas.yview_scroll(-1, "units"))
+        canvas.bind("<Button-5>", lambda _e: canvas.yview_scroll(1, "units"))
     def open_selected(self) -> None:
         path = self.selected_path()
         if path is None:
@@ -507,28 +564,6 @@ class FileBrowserApp:
             subprocess.Popen([str(word), str(path)], close_fds=True)
         except OSError as error:
             messagebox.showerror("Could not open with Word", str(error), parent=self.root)
-
-    def open_with_journal(self) -> None:
-        path = self.selected_path()
-        if path is None:
-            messagebox.showinfo("Microsoft Journal", "Select a file first.", parent=self.root)
-            return
-        if sys.platform != "win32":
-            messagebox.showerror("Microsoft Journal", "Microsoft Journal is available as a Windows app.", parent=self.root)
-            return
-        # Journal is a Store app; its packaged activation is not a conventional EXE.
-        try:
-            subprocess.Popen(
-                ["explorer.exe", r"shell:AppsFolder\\Microsoft.MicrosoftJournal_8wekyb3d8bbwe!App"],
-                close_fds=True,
-            )
-            messagebox.showinfo(
-                "Microsoft Journal",
-                "Journal has been launched. Import the selected file from Journal (PDF import is supported).",
-                parent=self.root,
-            )
-        except OSError as error:
-            messagebox.showerror("Could not launch Journal", str(error), parent=self.root)
 
     def open_data_folder(self) -> None:
         try:
