@@ -379,7 +379,7 @@ class FileBrowserApp:
         self._hover_row = None
 
     def _table_click(self, event):
-        row = int(self.results.canvasy(event.y) // 40)
+        row = int(self.results.canvasy(event.y) // self._row_height)
         if not 0 <= row < len(self._row_data):
             return
         self._selected_item = row
