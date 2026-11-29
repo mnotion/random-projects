@@ -8,8 +8,8 @@ ROOT = Path(__file__).resolve().parent
 
 def font_for(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     candidates = (
-        Path(r"C:\\Windows\\Fonts\\segoeuib.ttf"),
-        Path(r"C:\\Windows\\Fonts\\arialbd.ttf"),
+        Path(r"C:\Windows\Fonts\segoeuib.ttf"),
+        Path(r"C:\Windows\Fonts\arialbd.ttf"),
     )
     for candidate in candidates:
         if candidate.is_file():
@@ -22,8 +22,7 @@ def render(size: int) -> Image.Image:
     canvas = Image.new("RGBA", (size * scale, size * scale), (0, 0, 0, 0))
     draw = ImageDraw.Draw(canvas)
     font = font_for(int(size * scale * 0.68))
-    text = "fb"
-    bounds = draw.textbbox((0, 0), text, font=font, stroke_width=0)
+    bounds = draw.textbbox((0, 0), "fb", font=font)
     width, height = bounds[2] - bounds[0], bounds[3] - bounds[1]
     x = (canvas.width - width) / 2 - bounds[0]
     y = (canvas.height - height) / 2 - bounds[1] - size * scale * 0.035
@@ -34,8 +33,7 @@ def render(size: int) -> Image.Image:
 
 
 if __name__ == "__main__":
-    frames = [render(size) for size in SIZES]
-    frames[-1].save(ROOT / "FileBrowse.ico", format="ICO",
-                    sizes=[(size, size) for size in SIZES],
-                    append_images=frames[:-1])
+    icon = render(256)
+    icon.save(ROOT / "FileBrowse.ico", format="ICO",
+              sizes=[(size, size) for size in SIZES])
     print(f"Created {ROOT / 'FileBrowse.ico'}")
