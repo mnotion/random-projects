@@ -81,44 +81,44 @@ class FileBrowserApp:
         except tk.TclError:
             pass
         self.root.configure(background=self.BG)
-        style.configure(".", font=("Segoe UI", 10), background=self.BG, foreground=self.TEXT)
+        style.configure(".", font=("Segoe UI", 11), background=self.BG, foreground=self.TEXT)
         style.configure("App.TFrame", background=self.BG)
         style.configure("Panel.TFrame", background=self.PANEL)
         style.configure("Header.TLabel", background=self.BG, foreground=self.TEXT,
-                        font=("Segoe UI Semibold", 23))
+                        font=("Segoe UI Semibold", 28))
         style.configure("Subtitle.TLabel", background=self.BG, foreground=self.MUTED,
-                        font=("Segoe UI", 10))
+                        font=("Segoe UI", 11))
         style.configure("Section.TLabel", background=self.PANEL, foreground=self.TEXT,
-                        font=("Segoe UI Semibold", 11))
+                        font=("Segoe UI Semibold", 12))
         style.configure("DialogHeader.TLabel", background=self.PANEL, foreground=self.TEXT,
                         font=("Segoe UI Semibold", 21))
         style.configure("Muted.TLabel", background=self.PANEL, foreground=self.MUTED,
-                        font=("Segoe UI", 9))
+                        font=("Segoe UI", 10))
         style.configure("Status.TLabel", background=self.BG, foreground=self.MUTED,
-                        font=("Segoe UI", 9))
+                        font=("Segoe UI", 10))
         style.configure("Pulse.TLabel", background=self.BG, foreground=self.GREEN,
-                        font=("Segoe UI", 11, "bold"))
+                        font=("Segoe UI", 12, "bold"))
         style.configure("TEntry", fieldbackground="#172235", foreground=self.TEXT,
                         insertcolor=self.TEXT, bordercolor=self.BORDER, lightcolor=self.BORDER,
-                        darkcolor=self.BORDER, padding=(11, 9), font=("Segoe UI", 10))
+                        darkcolor=self.BORDER, padding=(15, 12), font=("Segoe UI", 11))
         style.map("TEntry", bordercolor=[("focus", self.ACCENT)])
         style.configure("TButton", background=self.PANEL_ALT, foreground=self.TEXT,
-                        bordercolor=self.BORDER, padding=(12, 8), font=("Segoe UI Semibold", 9))
+                        bordercolor=self.BORDER, padding=(17, 12), font=("Segoe UI Semibold", 10))
         style.map("TButton", background=[("active", "#35445c"), ("pressed", "#26364e")],
                   foreground=[("disabled", self.MUTED)])
         style.configure("Primary.TButton", background=self.ACCENT, foreground="#101827",
-                        bordercolor=self.ACCENT, padding=(15, 9))
+                        bordercolor=self.ACCENT, padding=(20, 13))
         style.map("Primary.TButton", background=[("active", self.ACCENT_HOVER),
                                                   ("pressed", "#6b88df")])
         style.configure("Quiet.TButton", background=self.PANEL, foreground=self.MUTED,
-                        bordercolor=self.PANEL, padding=(11, 8))
+                        bordercolor=self.PANEL, padding=(16, 11))
         style.map("Quiet.TButton", background=[("active", self.PANEL_ALT)],
                   foreground=[("active", self.TEXT)])
         style.configure("Treeview", background="#172235", fieldbackground="#172235",
-                        foreground=self.TEXT, rowheight=38, borderwidth=0,
-                        font=("Segoe UI", 9))
+                        foreground=self.TEXT, rowheight=50, borderwidth=0,
+                        font=("Segoe UI", 10))
         style.configure("Treeview.Heading", background=self.PANEL_ALT, foreground="#b8c7dc",
-                        borderwidth=0, padding=(10, 11), font=("Segoe UI Semibold", 9))
+                        borderwidth=0, padding=(14, 15), font=("Segoe UI Semibold", 10))
         style.map("Treeview", background=[("selected", "#334b75")],
                   foreground=[("selected", "#ffffff")])
         style.map("Treeview.Heading", background=[("active", "#3a4b65")])
@@ -139,14 +139,14 @@ class FileBrowserApp:
 
         self._configure_styles()
         root.title("File Browser")
-        root.geometry("1080x700")
-        root.minsize(780, 520)
+        root.geometry("1280x820")
+        root.minsize(1000, 680)
 
-        outer = ttk.Frame(root, style="App.TFrame", padding=(28, 22, 28, 18))
+        outer = ttk.Frame(root, style="App.TFrame", padding=(40, 32, 40, 28))
         outer.pack(fill="both", expand=True)
 
         header = ttk.Frame(outer, style="App.TFrame")
-        header.pack(fill="x", pady=(0, 22))
+        header.pack(fill="x", pady=(0, 30))
         heading = ttk.Frame(header, style="App.TFrame")
         heading.pack(side="left", fill="x", expand=True)
         ttk.Label(heading, text="Your files, in order.", style="Header.TLabel").pack(anchor="w")
@@ -154,9 +154,9 @@ class FileBrowserApp:
                   style="Subtitle.TLabel").pack(anchor="w", pady=(3, 0))
         ttk.Label(header, text="●  LOCAL LIBRARY", style="Pulse.TLabel").pack(side="right", anchor="center")
 
-        search_panel = ttk.Frame(outer, style="Panel.TFrame", padding=15)
-        search_panel.pack(fill="x", pady=(0, 15))
-        ttk.Label(search_panel, text="SEARCH YOUR LIBRARY", style="Section.TLabel").pack(anchor="w", pady=(0, 9))
+        search_panel = ttk.Frame(outer, style="Panel.TFrame", padding=22)
+        search_panel.pack(fill="x", pady=(0, 22))
+        ttk.Label(search_panel, text="SEARCH YOUR LIBRARY", style="Section.TLabel").pack(anchor="w", pady=(0, 14))
         search_row = ttk.Frame(search_panel, style="Panel.TFrame")
         search_row.pack(fill="x")
         self.query = tk.StringVar()
@@ -172,7 +172,7 @@ class FileBrowserApp:
         self.completed_button.pack(side="left", padx=(7, 0))
 
         list_header = ttk.Frame(outer, style="App.TFrame")
-        list_header.pack(fill="x", pady=(3, 9))
+        list_header.pack(fill="x", pady=(5, 13))
         ttk.Label(list_header, text="FILE LIBRARY", style="Subtitle.TLabel").pack(side="left")
         self.count_label = ttk.Label(list_header, text="0 files", style="Subtitle.TLabel")
         self.count_label.pack(side="right")
@@ -187,11 +187,11 @@ class FileBrowserApp:
         self.results.heading("size", text="SIZE", anchor="e")
         self.results.heading("completed", text="DONE", anchor="center")
         self.results.heading("ratings", text="DIFFICULTY  /  PERFORMANCE", anchor="center")
-        self.results.column("name", width=230, minwidth=150, anchor="w")
-        self.results.column("path", width=420, minwidth=160, anchor="w")
-        self.results.column("size", width=90, minwidth=70, anchor="e")
-        self.results.column("completed", width=80, minwidth=70, anchor="center")
-        self.results.column("ratings", width=210, minwidth=170, anchor="center")
+        self.results.column("name", width=300, minwidth=210, anchor="w")
+        self.results.column("path", width=500, minwidth=250, anchor="w")
+        self.results.column("size", width=110, minwidth=85, anchor="e")
+        self.results.column("completed", width=105, minwidth=85, anchor="center")
+        self.results.column("ratings", width=260, minwidth=210, anchor="center")
         self.results.tag_configure("odd", background="#1b293d")
         self.results.tag_configure("even", background="#172235")
         self.results.tag_configure("word", foreground="#a9c2ff")
@@ -199,13 +199,13 @@ class FileBrowserApp:
         self.results.tag_configure("completed", foreground=self.GREEN)
         scrollbar = ttk.Scrollbar(list_panel, orient="vertical", command=self.results.yview)
         self.results.configure(yscrollcommand=scrollbar.set)
-        self.results.pack(side="left", fill="both", expand=True, padx=(8, 0), pady=8)
-        scrollbar.pack(side="right", fill="y", padx=(0, 5), pady=8)
+        self.results.pack(side="left", fill="both", expand=True, padx=(12, 0), pady=12)
+        scrollbar.pack(side="right", fill="y", padx=(0, 8), pady=12)
         self.results.bind("<Button-1>", self.on_results_click)
         self.results.bind("<Double-1>", lambda _event: self.open_selected())
 
         actions_panel = ttk.Frame(outer, style="App.TFrame")
-        actions_panel.pack(fill="x", pady=(15, 0))
+        actions_panel.pack(fill="x", pady=(22, 0))
         ttk.Button(actions_panel, text="Open file", style="Primary.TButton",
                    command=self.open_selected).pack(side="left")
         ttk.Button(actions_panel, text="Open with Word", style="Quiet.TButton",
@@ -218,7 +218,7 @@ class FileBrowserApp:
                    command=self.open_data_folder).pack(side="right")
 
         footer = ttk.Frame(outer, style="App.TFrame")
-        footer.pack(fill="x", pady=(13, 0))
+        footer.pack(fill="x", pady=(20, 0))
         self.status = tk.StringVar(value="Ready")
         ttk.Label(footer, textvariable=self.status, style="Status.TLabel").pack(side="left")
         ttk.Label(footer, text="Double-click a file to open it",
@@ -321,9 +321,9 @@ class FileBrowserApp:
         dialog.configure(background=self.BG)
         dialog.transient(self.root)
         dialog.resizable(False, False)
-        dialog.geometry("430x340")
-        frame = ttk.Frame(dialog, style="Panel.TFrame", padding=22)
-        frame.pack(fill="both", expand=True, padx=12, pady=12)
+        dialog.geometry("520x420")
+        frame = ttk.Frame(dialog, style="Panel.TFrame", padding=30)
+        frame.pack(fill="both", expand=True, padx=16, pady=16)
         ttk.Label(frame, text="Rate this file", style="DialogHeader.TLabel").pack(anchor="w")
         ttk.Label(frame, text=path.name, style="Muted.TLabel").pack(anchor="w", pady=(4, 20))
         difficulty = tk.IntVar(value=int(state.get("difficulty", 5)))
@@ -443,17 +443,17 @@ class FileBrowserApp:
         original_hash = self.store.sha256(original)
         editor = tk.Toplevel(self.root)
         editor.title(f"Edit - {path.name}")
-        editor.geometry("900x620")
+        editor.geometry("1120x760")
         editor.configure(background=self.BG)
         editor.transient(self.root)
 
-        frame = ttk.Frame(editor, style="Panel.TFrame", padding=14)
+        frame = ttk.Frame(editor, style="Panel.TFrame", padding=20)
         frame.pack(fill="both", expand=True)
         ttk.Label(frame, text=str(path.relative_to(self.store.root)), style="Muted.TLabel").pack(anchor="w", pady=(0, 10))
         text = tk.Text(frame, wrap="none", undo=True, background="#172235", foreground=self.TEXT,
                        insertbackground=self.TEXT, selectbackground="#334b75",
                        selectforeground="#ffffff", relief="flat", borderwidth=0,
-                       padx=12, pady=12, font=("Cascadia Code", 10),
+                       padx=16, pady=16, font=("Cascadia Code", 11),
                        highlightthickness=1, highlightbackground=self.BORDER,
                        highlightcolor=self.ACCENT)
         vertical = ttk.Scrollbar(frame, orient="vertical", command=text.yview)
