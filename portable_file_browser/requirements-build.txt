@@ -1,3 +1,4 @@
 # Build-time only. The packaged EXE includes its own Python runtime.
 PyInstaller>=6.0,<7
 Pillow>=10.0,<12
+pywin32>=306
