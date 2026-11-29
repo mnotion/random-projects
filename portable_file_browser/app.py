@@ -7,6 +7,8 @@ from datetime import datetime
 import os
 import subprocess
 import sys
+import threading
+import queue
 import tkinter as tk
 try:
     import winreg
@@ -279,7 +281,7 @@ class FileBrowserApp:
         self._row_data = []
         actions_panel = ttk.Frame(outer, style="App.TFrame")
         actions_panel.pack(fill="x", pady=(22, 0))
-        RoundedButton(actions_panel, "Open file", self.open_selected, primary=True).pack(side="left")
+        RoundedButton(actions_panel, "Open as PDF", self.open_as_pdf, primary=True).pack(side="left")
         RoundedButton(actions_panel, "Open with Word", self.open_with_word).pack(side="left", padx=(9, 0))
         RoundedButton(actions_panel, "Open with OneNote", self.open_with_onenote).pack(side="left", padx=(9, 0))
         RoundedButton(actions_panel, "Recents", self.show_recents).pack(side="left", padx=(9, 0))
@@ -682,6 +684,132 @@ class FileBrowserApp:
         canvas.bind("<MouseWheel>", lambda e: (canvas.yview_scroll(-1 if e.delta > 0 else 1, "units"), "break"))
         canvas.bind("<Button-4>", lambda _e: canvas.yview_scroll(-1, "units"))
         canvas.bind("<Button-5>", lambda _e: canvas.yview_scroll(1, "units"))
+    def open_as_pdf(self) -> None:
+        """Convert supported documents to PDF with Word, then open the PDF."""
+        self._log("open_as_pdf_button_clicked")
+        path = self.selected_path()
+        if path is None:
+            messagebox.showinfo("Open as PDF", "Select a file first.", parent=self.root)
+            return
+        if path.suffix.casefold() == ".pdf":
+            try:
+                open_with_system(path)
+                self._record_open(path)
+            except Exception as error:
+                messagebox.showerror("Could not open PDF", str(error), parent=self.root)
+            return
+        supported = {".doc", ".docx", ".docm", ".dot", ".dotx", ".rtf", ".txt"}
+        if path.suffix.casefold() not in supported:
+            messagebox.showerror(
+                "Cannot convert this file",
+                "Open as PDF supports Word documents, RTF and TXT files. Select a PDF to open it directly.",
+                parent=self.root,
+            )
+            return
+        if sys.platform != "win32":
+            messagebox.showerror("Microsoft Word required", "PDF conversion requires Microsoft Word on Windows.", parent=self.root)
+            return
+        word = find_word_executable()
+        if word is None:
+            messagebox.showerror("Microsoft Word not found", "Install desktop Microsoft Word to convert documents to PDF.", parent=self.root)
+            return
+
+        output = path.with_suffix(".pdf")
+        if output.exists() and not messagebox.askyesno(
+            "PDF already exists",
+            f"{output.name} already exists. Replace it?",
+            parent=self.root,
+        ):
+            return
+
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Converting to PDF")
+        dialog.configure(background=self.PANEL)
+        dialog.transient(self.root)
+        dialog.resizable(False, False)
+        dialog.geometry("430x170")
+        dialog.grab_set()
+        frame = ttk.Frame(dialog, style="Panel.TFrame", padding=24)
+        frame.pack(fill="both", expand=True)
+        ttk.Label(frame, text="CONVERTING TO PDF", style="DialogHeader.TLabel").pack(anchor="w")
+        ttk.Label(frame, text=path.name, style="Muted.TLabel").pack(anchor="w", pady=(6, 14))
+        progress = ttk.Progressbar(frame, mode="indeterminate", length=370)
+        progress.pack(fill="x")
+        progress.start(12)
+        status = tk.StringVar(value="Opening Microsoft Word…")
+        ttk.Label(frame, textvariable=status, style="Muted.TLabel").pack(anchor="w", pady=(9, 0))
+
+        results: queue.Queue[tuple[bool, str]] = queue.Queue()
+
+        def convert() -> None:
+            word_app = None
+            document = None
+            initialized = False
+            try:
+                import pythoncom
+                import win32com.client
+                pythoncom.CoInitialize()
+                initialized = True
+                word_app = win32com.client.DispatchEx("Word.Application")
+                word_app.Visible = False
+                word_app.DisplayAlerts = 0
+                document = word_app.Documents.Open(
+                    str(path), ReadOnly=True, AddToRecentFiles=False, Visible=False
+                )
+                # 17 is Word's wdExportFormatPDF constant.
+                document.ExportAsFixedFormat(str(output), 17)
+                document.Close(False)
+                document = None
+                word_app.Quit()
+                word_app = None
+                if not output.is_file() or output.stat().st_size == 0:
+                    raise RuntimeError("Word did not create a valid PDF.")
+                results.put((True, str(output)))
+            except Exception as error:
+                results.put((False, str(error)))
+            finally:
+                try:
+                    if document is not None:
+                        document.Close(False)
+                except Exception:
+                    pass
+                try:
+                    if word_app is not None:
+                        word_app.Quit()
+                except Exception:
+                    pass
+                if initialized:
+                    try:
+                        pythoncom.CoUninitialize()
+                    except Exception:
+                        pass
+
+        def check_result() -> None:
+            try:
+                success, value = results.get_nowait()
+            except queue.Empty:
+                if dialog.winfo_exists():
+                    dialog.after(100, check_result)
+                return
+            progress.stop()
+            dialog.grab_release()
+            dialog.destroy()
+            if not success:
+                messagebox.showerror("PDF conversion failed", value, parent=self.root)
+                self._log("pdf_conversion_failed", file=str(path.relative_to(self.store.root)), error=value)
+                return
+            pdf_path = Path(value)
+            self._log("file_converted_to_pdf", source=str(path.relative_to(self.store.root)),
+                      output=str(pdf_path.relative_to(self.store.root)))
+            try:
+                open_with_system(pdf_path)
+                self._record_open(pdf_path)
+            except Exception as error:
+                messagebox.showerror("Could not open PDF", str(error), parent=self.root)
+
+        threading.Thread(target=convert, name="WordPdfConversion", daemon=True).start()
+        dialog.after(100, check_result)
+
     def open_selected(self) -> None:
         self._log("open_file_button_clicked")
         path = self.selected_path()
