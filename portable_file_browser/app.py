@@ -442,13 +442,19 @@ class FileBrowserApp:
         original_hash = self.store.sha256(original)
         editor = tk.Toplevel(self.root)
         editor.title(f"Edit - {path.name}")
-        editor.geometry("820x560")
+        editor.geometry("900x620")
+        editor.configure(background=self.BG)
         editor.transient(self.root)
 
-        frame = ttk.Frame(editor, padding=8)
+        frame = ttk.Frame(editor, style="Panel.TFrame", padding=14)
         frame.pack(fill="both", expand=True)
-        ttk.Label(frame, text=str(path.relative_to(self.store.root))).pack(anchor="w", pady=(0, 6))
-        text = tk.Text(frame, wrap="none", undo=True)
+        ttk.Label(frame, text=str(path.relative_to(self.store.root)), style="Muted.TLabel").pack(anchor="w", pady=(0, 10))
+        text = tk.Text(frame, wrap="none", undo=True, background="#172235", foreground=self.TEXT,
+                       insertbackground=self.TEXT, selectbackground="#334b75",
+                       selectforeground="#ffffff", relief="flat", borderwidth=0,
+                       padx=12, pady=12, font=("Cascadia Code", 10),
+                       highlightthickness=1, highlightbackground=self.BORDER,
+                       highlightcolor=self.ACCENT)
         vertical = ttk.Scrollbar(frame, orient="vertical", command=text.yview)
         horizontal = ttk.Scrollbar(frame, orient="horizontal", command=text.xview)
         text.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
@@ -485,8 +491,8 @@ class FileBrowserApp:
 
         buttons = ttk.Frame(frame)
         buttons.grid(row=3, column=0, columnspan=2, sticky="e", pady=(8, 0))
-        ttk.Button(buttons, text="Save", command=save).pack(side="right")
-        ttk.Button(buttons, text="Cancel", command=editor.destroy).pack(side="right", padx=(0, 6))
+        ttk.Button(buttons, text="Save changes", style="Primary.TButton", command=save).pack(side="right")
+        ttk.Button(buttons, text="Cancel", style="Quiet.TButton", command=editor.destroy).pack(side="right", padx=(0, 7))
 
 
 def main() -> None:
