@@ -192,7 +192,6 @@ class FileBrowserApp:
         header.pack(fill="x", pady=(0, 30))
         heading = ttk.Frame(header, style="App.TFrame")
         heading.pack(side="left", fill="x", expand=True)
-        ttk.Label(heading, text="Your files, in order.", style="Header.TLabel").pack(anchor="w")
 
         search_panel = ttk.Frame(outer, style="Panel.TFrame", padding=22)
         search_panel.pack(fill="x", pady=(0, 22))
