@@ -5,6 +5,7 @@ import ctypes
 import json
 from datetime import datetime
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -94,40 +95,95 @@ def find_onenote_executable() -> Path | None:
     return None
 
 
+def is_pdf_file(path: Path) -> bool:
+    """Check the PDF signature instead of trusting the filename extension."""
+    try:
+        with path.open("rb") as source:
+            header = source.read(1024)
+        return b"%PDF-" in header
+    except OSError:
+        return False
+
+
 def find_pdf_viewer() -> Path | None:
-    """Find Microsoft Edge or Chrome so PDFs are not accidentally opened in Word."""
+    """Find a real PDF viewer without relying on the Windows .pdf file association."""
     if sys.platform != "win32":
         return None
-    roots = (
-        os.environ.get("ProgramFiles"),
-        os.environ.get("ProgramFiles(x86)"),
-        os.environ.get("LOCALAPPDATA"),
+
+    executable_names = (
+        "msedge.exe", "chrome.exe", "Acrobat.exe", "AcroRd32.exe",
+        "SumatraPDF.exe", "FoxitPDFReader.exe", "PDFXEdit.exe",
+    )
+    # App Paths covers Office-style installations outside the usual folders.
+    if winreg is not None:
+        for executable in executable_names:
+            for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+                for key in (
+                    rf"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{executable}",
+                    rf"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths\{executable}",
+                ):
+                    try:
+                        with winreg.OpenKey(hive, key) as registry_key:
+                            value, _ = winreg.QueryValueEx(registry_key, "")
+                        candidate = Path(value.strip('"'))
+                        if candidate.is_file():
+                            return candidate
+                    except (OSError, ValueError):
+                        pass
+
+    roots = tuple(
+        Path(value) for value in (
+            os.environ.get("ProgramFiles"),
+            os.environ.get("ProgramFiles(x86)"),
+            os.environ.get("LOCALAPPDATA"),
+        ) if value
     )
     relative_paths = (
         Path("Microsoft/Edge/Application/msedge.exe"),
         Path("Google/Chrome/Application/chrome.exe"),
+        Path("Adobe/Acrobat DC/Acrobat/Acrobat.exe"),
+        Path("Adobe/Acrobat Reader DC/Reader/AcroRd32.exe"),
+        Path("Adobe/Acrobat Reader/Reader/AcroRd32.exe"),
+        Path("SumatraPDF/SumatraPDF.exe"),
+        Path("Programs/SumatraPDF/SumatraPDF.exe"),
+        Path("Foxit Software/Foxit PDF Reader/FoxitPDFReader.exe"),
+        Path("Tracker Software/PDF Editor/PDFXEdit.exe"),
     )
     for root in roots:
-        if root:
-            for relative in relative_paths:
-                candidate = Path(root) / relative
-                if candidate.is_file():
-                    return candidate
+        for relative in relative_paths:
+            candidate = root / relative
+            if candidate.is_file():
+                return candidate
+
+    for executable in executable_names:
+        candidate = shutil.which(executable)
+        if candidate:
+            return Path(candidate)
     return None
 
 
 def open_pdf_file(path: Path) -> None:
-    """Open a verified PDF in a browser PDF viewer, never via Word's association."""
+    """Open a genuine PDF in an installed viewer, bypassing Word's file association."""
     path = path.resolve(strict=True)
     if path.suffix.casefold() != ".pdf":
-        raise ValueError("The output file is not a PDF.")
+        raise ValueError("The selected file does not have a .pdf extension.")
+    if not is_pdf_file(path):
+        raise ValueError(
+            "This file has a .pdf extension, but its contents are not a valid PDF. "
+            "It has not been opened or overwritten."
+        )
     if sys.platform == "win32":
         viewer = find_pdf_viewer()
         if viewer is None:
             raise FileNotFoundError(
-                "Microsoft Edge or Google Chrome was not found. Install one to view PDFs."
+                "No PDF viewer was found. Install Microsoft Edge, Google Chrome, "
+                "Adobe Acrobat Reader, or SumatraPDF."
             )
-        subprocess.Popen([str(viewer), str(path)], close_fds=True)
+        if viewer.name.casefold() in {"msedge.exe", "chrome.exe"}:
+            arguments = [str(viewer), "--new-window", path.as_uri()]
+        else:
+            arguments = [str(viewer), str(path)]
+        subprocess.Popen(arguments, close_fds=True)
     else:
         open_with_system(path)
 
@@ -811,7 +867,12 @@ class FileBrowserApp:
                 word_app.Quit()
                 word_app = None
                 if not temporary_pdf.is_file() or temporary_pdf.stat().st_size == 0:
-                    raise RuntimeError("Word did not create a valid PDF.")
+                    raise RuntimeError("Word did not create an output file.")
+                if not is_pdf_file(temporary_pdf):
+                    raise RuntimeError(
+                        "Microsoft Word created a file, but it is not a PDF. "
+                        "The existing PDF was left unchanged."
+                    )
                 results.put((True, str(temporary_pdf)))
                 temporary_pdf = None
             except Exception as error:
@@ -853,6 +914,11 @@ class FileBrowserApp:
             pdf_path = path.with_suffix(".pdf")
             try:
                 pdf_data = temporary_pdf.read_bytes()
+                if b"%PDF-" not in pdf_data[:1024]:
+                    raise RuntimeError(
+                        "The converted file is not a valid PDF. "
+                        "The existing PDF was left unchanged."
+                    )
                 backup = self.store.replace_bytes(pdf_path, pdf_data)
                 temporary_pdf.unlink(missing_ok=True)
                 self._log(
