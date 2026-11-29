@@ -369,7 +369,7 @@ class FileBrowserApp:
         self._selected_item = row
         x = self.results.canvasx(event.x)
         width = max(self.results.winfo_width(), 600)
-        if width * 0.68 <= x < width * 0.87:
+        if width * 0.77 <= x < width * 0.87:
             path = self._row_data[row]["path"]
             state = self.store.file_state(path)
             self.store.set_file_state(path, completed=state.get("completed") is not True)
