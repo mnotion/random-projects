@@ -261,7 +261,8 @@ class FileBrowserApp:
         body.pack(fill="both", expand=True, padx=12, pady=(0, 12))
         self.results = tk.Canvas(body, bg="#172235", highlightthickness=0, bd=0)
         scrollbar = ttk.Scrollbar(body, orient="vertical", command=self.results.yview)
-        self.results.configure(yscrollcommand=scrollbar.set)
+        self.results_scrollbar = scrollbar
+        self.results.configure(yscrollcommand=self._on_results_scroll)
         self.results.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
         self.results.bind("<Configure>", self._draw_rows)
@@ -309,26 +310,50 @@ class FileBrowserApp:
 
     def refresh(self) -> None:
         self._log("file_list_refreshed", query=self.query.get(), completed_view=self._show_completed)
+        self._all_paths = self.store.completed_files() if self._show_completed else self.store.search(self.query.get())
         self._row_data = []
         self._selected_item = None
         self._selected_file_path = None
-        files = self.store.completed_files() if self._show_completed else self.store.search(self.query.get())
+        self._loaded_count = 0
+        self._loading_page = False
+        self.results.yview_moveto(0)
         label = "completed" if self._show_completed else "files"
-        self.count_label.configure(text=f"{len(files):,} {label}")
-        for path in files:
-            try:
-                size = path.stat().st_size
-            except OSError:
-                size = 0
-            state = self.store.file_state(path)
-            self._row_data.append({"path": path, "name": path.name,
-                "location": path.relative_to(self.store.root).as_posix(),
-                "size": self._format_size(size), "done": state.get("completed") is True,
-                "difficulty": state.get("difficulty", "—"),
-                "performance": state.get("performance", "—"),
-                "extension": path.suffix.casefold()})
+        self.count_label.configure(text=f"{len(self._all_paths):,} {label}")
         self._draw_rows()
-        self.status.set(f"{len(files):,} {'completed' if self._show_completed else 'searchable'} file(s)")
+        self._load_next_page()
+        self.status.set(f"Showing {len(self._row_data):,} of {len(self._all_paths):,} {label}")
+        
+    def _load_next_page(self) -> None:
+        if self._loading_page or self._loaded_count >= len(self._all_paths):
+            return
+        self._loading_page = True
+        try:
+            start = self._loaded_count
+            end = min(start + 100, len(self._all_paths))
+            for path in self._all_paths[start:end]:
+                try:
+                    size = path.stat().st_size
+                except OSError:
+                    size = 0
+                state = self.store.file_state(path)
+                self._row_data.append({"path": path, "name": path.name,
+                    "location": path.relative_to(self.store.root).as_posix(),
+                    "size": self._format_size(size), "done": state.get("completed") is True,
+                    "difficulty": state.get("difficulty", "—"),
+                    "performance": state.get("performance", "—"),
+                    "extension": path.suffix.casefold()})
+            self._loaded_count = end
+            self._draw_rows()
+            label = "completed" if self._show_completed else "files"
+            self.status.set(f"Showing {self._loaded_count:,} of {len(self._all_paths):,} {label}")
+            self._log("file_page_loaded", page=(start // 100) + 1, loaded=self._loaded_count, total=len(self._all_paths))
+        finally:
+            self._loading_page = False
+
+    def _on_results_scroll(self, first: str, last: str) -> None:
+        self.results_scrollbar.set(first, last)
+        if float(last) >= 0.999 and not self._loading_page and self._loaded_count < len(self._all_paths):
+            self._load_next_page()
 
     def _score_colour(self, value, kind):
         try:
@@ -356,8 +381,8 @@ class FileBrowserApp:
         canvas.delete("all")
         width = max(canvas.winfo_width(), 600)
         count = len(self._row_data)
-        font_size = 9 if count <= 30 else (8 if count <= 60 else (7 if count <= 120 else 6))
-        row_height = 40 if count <= 60 else (36 if count <= 150 else 32)
+        font_size = 9
+        row_height = 36
         self._row_height = row_height
         regular_font = tkfont.Font(family="Segoe UI", size=font_size)
         name_font = tkfont.Font(family="Segoe UI Semibold", size=font_size)
