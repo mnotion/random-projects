@@ -72,8 +72,10 @@ class RoundedButton(tk.Canvas):
         self.pressed = "#6886df" if primary else "#1b293d"
         self.foreground = "#101827" if primary else "#e5edf7"
         self.button_width = max(112, len(text) * 9 + 42)
+        parent_style = parent.cget("style") if isinstance(parent, ttk.Widget) else ""
+        canvas_bg = ttk.Style().lookup(parent_style, "background") or "#111827"
         super().__init__(parent, width=self.button_width, height=46,
-                         bg=parent.cget("background"), highlightthickness=0, bd=0,
+                         bg=canvas_bg, highlightthickness=0, bd=0,
                          relief="flat", cursor="hand2")
         self.shape = self.create_polygon(12, 0, self.button_width-12, 0,
             self.button_width, 12, self.button_width, 34, self.button_width-12, 46,
@@ -85,6 +87,16 @@ class RoundedButton(tk.Canvas):
         self.bind("<Leave>", lambda _e: self.itemconfigure(self.shape, fill=self.base))
         self.bind("<ButtonPress-1>", lambda _e: self.itemconfigure(self.shape, fill=self.pressed))
         self.bind("<ButtonRelease-1>", self._release)
+
+    def set_text(self, text):
+        self.label = text
+        self.button_width = max(112, len(text) * 9 + 42)
+        self.configure(width=self.button_width)
+        self.coords(self.shape, 12, 0, self.button_width-12, 0,
+            self.button_width, 12, self.button_width, 34, self.button_width-12, 46,
+            12, 46, 0, 34, 0, 12)
+        self.coords(self.caption, self.button_width/2, 23)
+        self.itemconfigure(self.caption, text=text)
 
     def _release(self, event):
         inside = 0 <= event.x <= self.winfo_width() and 0 <= event.y <= self.winfo_height()
@@ -332,8 +344,7 @@ class FileBrowserApp:
 
     def toggle_completed_view(self) -> None:
         self._show_completed = not self._show_completed
-        self.completed_button.label = "Back to search" if self._show_completed else "Completed"
-        self.completed_button.itemconfigure(self.completed_button.caption, text=self.completed_button.label)
+        self.completed_button.set_text("Back to search" if self._show_completed else "Completed")
         self.refresh()
 
     def on_results_click(self, event: tk.Event) -> None:
