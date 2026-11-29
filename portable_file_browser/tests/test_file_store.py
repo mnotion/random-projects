@@ -26,6 +26,28 @@ class FileStoreTests(unittest.TestCase):
         self.assertEqual(self.store.search("blue planet"), [nested])
         self.assertEqual(len(self.store.search("")), 2)
 
+    def test_completed_files_are_hidden_from_search_and_listed_separately(self) -> None:
+        first = self.root / "first.txt"
+        second = self.root / "second.txt"
+        first.write_text("alpha", encoding="utf-8")
+        second.write_text("beta", encoding="utf-8")
+        self.store.set_file_state(first, completed=True)
+        self.assertEqual(self.store.search(""), [second])
+        self.assertEqual(self.store.completed_files(), [first])
+        self.store.set_file_state(first, completed=False)
+        self.assertEqual(self.store.search(""), [first, second])
+
+    def test_file_ratings_are_persisted_and_validated(self) -> None:
+        target = self.root / "rated.txt"
+        target.write_text("content", encoding="utf-8")
+        self.store.set_file_state(target, difficulty=8, performance=6)
+        self.assertEqual(self.store.file_state(target)["difficulty"], 8)
+        self.assertEqual(self.store.file_state(target)["performance"], 6)
+        reloaded = FileStore(self.root)
+        self.assertEqual(reloaded.file_state(target)["difficulty"], 8)
+        with self.assertRaises(ValueError):
+            self.store.set_file_state(target, difficulty=11)
+
     def test_replacement_creates_backup_before_replacing(self) -> None:
         target = self.root / "notes.txt"
         target.write_text("old version", encoding="utf-8")
