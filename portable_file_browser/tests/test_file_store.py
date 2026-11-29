@@ -47,6 +47,12 @@ class FileStoreTests(unittest.TestCase):
         self.assertNotIn("difficulty", state)
         self.assertNotIn("performance", state)
 
+    def test_application_logs_persist_and_read_newest_first(self) -> None:
+        self.store.log_action("started", source="test")
+        self.store.log_action("file_opened", file="example.txt")
+        entries = self.store.read_logs()
+        self.assertEqual([entry["action"] for entry in entries], ["file_opened", "started"])
+        self.assertEqual(entries[0]["details"]["file"], "example.txt")
     def test_recent_files_are_sorted_newest_first(self) -> None:
         first = self.root / "first.txt"
         second = self.root / "second.txt"
