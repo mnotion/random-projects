@@ -468,8 +468,14 @@ class FileBrowserApp:
             dialog.destroy()
             self.refresh()
 
+        def reset_ratings() -> None:
+            self.store.clear_file_ratings(path)
+            dialog.destroy()
+            self.refresh()
+
         buttons = ttk.Frame(frame, style="Panel.TFrame")
         buttons.pack(fill="x", pady=(22, 0))
+        RoundedButton(buttons, "Reset", reset_ratings).pack(side="left")
         RoundedButton(buttons, "Cancel", dialog.destroy).pack(side="right")
         RoundedButton(buttons, "Save ratings", save_ratings, primary=True).pack(side="right", padx=(0, 10))
 
@@ -545,6 +551,7 @@ class FileBrowserApp:
             return
         try:
             open_with_system(path)
+            self._record_open(path)
         except Exception as error:
             messagebox.showerror("Could not open file", str(error), parent=self.root)
 
@@ -562,6 +569,7 @@ class FileBrowserApp:
             return
         try:
             subprocess.Popen([str(word), str(path)], close_fds=True)
+            self._record_open(path)
         except OSError as error:
             messagebox.showerror("Could not open with Word", str(error), parent=self.root)
 
@@ -596,6 +604,7 @@ class FileBrowserApp:
         editor.geometry("1120x760")
         editor.configure(background=self.BG)
         editor.transient(self.root)
+        self._record_open(path)
 
         frame = ttk.Frame(editor, style="Panel.TFrame", padding=20)
         frame.pack(fill="both", expand=True)
