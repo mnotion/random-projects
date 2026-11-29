@@ -697,20 +697,29 @@ class FileBrowserApp:
         if sys.platform != "win32":
             messagebox.showerror("Microsoft OneNote", "This button requires OneNote on Windows.", parent=self.root)
             return
+        if path.suffix.casefold() != ".pdf":
+            messagebox.showinfo(
+                "Open with OneNote",
+                "This action currently supports PDF files only. Select a PDF and try again.",
+                parent=self.root,
+            )
+            return
         onenote = find_onenote_executable()
         if onenote is None:
             messagebox.showerror(
                 "Microsoft OneNote not found",
-                "Could not locate the desktop ONENOTE.EXE. The Microsoft Store version may not expose a file-opening executable.",
+                "Could not locate the desktop ONENOTE.EXE. The Microsoft Store/new OneNote app may not support this command.",
                 parent=self.root,
             )
             return
         try:
-            subprocess.Popen([str(onenote), str(path)], close_fds=True)
+            # /insertdoc imports the PDF as a printout on the current OneNote page.
+            # This command-line switch is documented for OneNote 2016 / desktop.
+            subprocess.Popen([str(onenote), "/insertdoc", str(path)], close_fds=True)
             self._record_open(path)
-            self._log("file_opened_with_onenote", file=str(path.relative_to(self.store.root)), name=path.name)
+            self._log("file_inserted_into_onenote", file=str(path.relative_to(self.store.root)), name=path.name, method="insertdoc")
         except OSError as error:
-            messagebox.showerror("Could not open with OneNote", str(error), parent=self.root)
+            messagebox.showerror("Could not insert into OneNote", str(error), parent=self.root)
 
     def open_data_folder(self) -> None:
         self._log("data_folder_open_requested", folder=str(self.store.root))
