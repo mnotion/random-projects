@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
   <title id="title">FileBrowse</title>
-  <desc id="desc">A simple lowercase fb monogram on a rounded navy square.</desc>
-  <rect width="512" height="512" rx="112" fill="#111827"/>
-  <text x="256" y="326"
+  <desc id="desc">A clean lowercase fb monogram in white and soft gray, with a transparent background.</desc>
+  <text x="256" y="338"
         text-anchor="middle"
         font-family="Inter, Segoe UI, Arial, sans-serif"
-        font-size="226"
-        font-weight="750"
-        letter-spacing="-22"
-        fill="#ffd166">fb</text>
+        font-size="252"
+        font-weight="700"
+        letter-spacing="-24">
+    <tspan fill="#FFFFFF">f</tspan><tspan fill="#A3A3A3">b</tspan>
+  </text>
 </svg>
