@@ -465,11 +465,11 @@ class FileBrowserApp:
                 local_time = datetime.fromisoformat(timestamp.replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
             except ValueError:
                 local_time = timestamp
-            output.insert("end", f"{local_time}  |  {action}\\n")
+            output.insert("end", f"{local_time}  |  {action}\n")
             if isinstance(details, dict):
                 for key, value in details.items():
-                    output.insert("end", f"    {key}: {json.dumps(value, ensure_ascii=False, default=str)}\\n")
-            output.insert("end", "\\n")
+                    output.insert("end", f"    {key}: {json.dumps(value, ensure_ascii=False, default=str)}\n")
+            output.insert("end", "\n")
         output.configure(state="disabled")
         output.see("1.0")
     def toggle_completed_view(self) -> None:
