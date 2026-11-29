@@ -188,6 +188,25 @@ def open_pdf_file(path: Path) -> None:
         open_with_system(path)
 
 
+def find_valid_pdf_backup(store: FileStore, path: Path) -> Path | None:
+    """Find the newest valid backup of a PDF that may have been overwritten."""
+    try:
+        relative = path.relative_to(store.root)
+    except ValueError:
+        return None
+    folder = store.backup_dir / relative.parent
+    if not folder.is_dir():
+        return None
+    candidates = []
+    for backup in folder.glob(f"{path.name}.*.bak"):
+        try:
+            if backup.is_file() and not backup.is_symlink() and is_pdf_file(backup):
+                candidates.append(backup)
+        except OSError:
+            continue
+    return max(candidates, key=lambda item: item.stat().st_mtime_ns, default=None)
+
+
 def open_with_system(path: Path) -> None:
     """Open a file or folder using the operating system's default handler."""
     path = path.resolve(strict=True)
@@ -787,6 +806,40 @@ class FileBrowserApp:
             messagebox.showinfo("Open as PDF", "Select a file first.", parent=self.root)
             return
         if path.suffix.casefold() == ".pdf":
+            if not is_pdf_file(path):
+                backup = find_valid_pdf_backup(self.store, path)
+                if backup is None:
+                    messagebox.showerror(
+                        "This file is not a valid PDF",
+                        "The selected file has a .pdf extension, but its contents are not PDF data. "
+                        "No valid PDF backup was found. The file has not been changed.",
+                        parent=self.root,
+                    )
+                    self._log(
+                        "invalid_pdf_detected",
+                        file=str(path.relative_to(self.store.root)),
+                        backup_found=False,
+                    )
+                    return
+                restore = messagebox.askyesno(
+                    "Restore previous PDF",
+                    f"{path.name} is not currently a valid PDF.\n\n"
+                    f"A valid previous version was found in backups:\n{backup.name}\n\n"
+                    "Restore that PDF and open it?",
+                    parent=self.root,
+                )
+                if not restore:
+                    return
+                try:
+                    self.store.replace_bytes(path, backup.read_bytes())
+                    self._log(
+                        "pdf_backup_restored",
+                        file=str(path.relative_to(self.store.root)),
+                        restored_from=str(backup.relative_to(self.store.root)),
+                    )
+                except Exception as error:
+                    messagebox.showerror("Could not restore PDF", str(error), parent=self.root)
+                    return
             try:
                 open_pdf_file(path)
                 self._record_open(path)
