@@ -68,6 +68,7 @@ class FileBrowserApp:
         self.store = FileStore(application_directory() / "stuff")
         self.store.ensure_layout()
         self._visible_paths: dict[str, Path] = {}
+        self._show_completed = False
 
         root.title("Portable File Browser")
         root.geometry("920x560")
@@ -85,17 +86,24 @@ class FileBrowserApp:
         self.search_entry.bind("<Return>", lambda _event: self.refresh())
         ttk.Button(search_row, text="Search", command=self.refresh).pack(side="left", padx=(6, 0))
         ttk.Button(search_row, text="Refresh", command=self.refresh).pack(side="left", padx=(6, 0))
+        self.completed_button = ttk.Button(search_row, text="Show completed", command=self.toggle_completed_view)
+        self.completed_button.pack(side="left", padx=(6, 0))
 
-        columns = ("name", "path", "size")
+        columns = ("name", "path", "size", "completed", "ratings")
         self.results = ttk.Treeview(outer, columns=columns, show="headings", selectmode="browse")
         self.results.heading("name", text="File")
         self.results.heading("path", text="Relative path")
         self.results.heading("size", text="Size")
+        self.results.heading("completed", text="Done")
+        self.results.heading("ratings", text="Difficulty / performance")
         self.results.tag_configure("word", foreground="blue")
         self.results.tag_configure("pdf", foreground="red")
         self.results.column("name", width=220, anchor="w")
         self.results.column("path", width=550, anchor="w")
-        self.results.column("size", width=90, anchor="e")
+        self.results.column("size", width=75, anchor="e")
+        self.results.column("completed", width=65, anchor="center")
+        self.results.column("ratings", width=170, anchor="center")
+        self.results.bind("<Button-1>", self.on_results_click)
         self.results.pack(fill="both", expand=True)
         self.results.bind("<Double-1>", lambda _event: self.open_selected())
 
@@ -125,7 +133,7 @@ class FileBrowserApp:
         for item in self.results.get_children():
             self.results.delete(item)
         self._visible_paths.clear()
-        files = self.store.search(self.query.get())
+        files = self.store.completed_files() if self._show_completed else self.store.search(self.query.get())
         for index, path in enumerate(files):
             relative = path.relative_to(self.store.root)
             try:
@@ -136,12 +144,67 @@ class FileBrowserApp:
             self._visible_paths[item_id] = path
             extension = path.suffix.casefold()
             tags = ("word",) if extension in {".doc", ".docx"} else (("pdf",) if extension == ".pdf" else ())
+            state = self.store.file_state(path)
+            done = "☑" if state.get("completed") is True else "☐"
+            difficulty = state.get("difficulty", "—")
+            performance = state.get("performance", "—")
+            ratings = f"{difficulty} / {performance}"
             self.results.insert(
                 "", "end", iid=item_id,
-                values=(path.name, relative.as_posix(), self._format_size(size)),
+                values=(path.name, relative.as_posix(), self._format_size(size), done, ratings),
                 tags=tags,
             )
-        self.status.set(f"{len(files):,} file(s) found. Double-click a file or select it and choose Open.")
+        view = "completed" if self._show_completed else "searchable"
+        self.status.set(f"{len(files):,} {view} file(s). Click Done to toggle completion; click ratings to edit them.")
+
+    def toggle_completed_view(self) -> None:
+        self._show_completed = not self._show_completed
+        self.completed_button.configure(text="Show search results" if self._show_completed else "Show completed")
+        self.refresh()
+
+    def on_results_click(self, event: tk.Event) -> None:
+        item = self.results.identify_row(event.y)
+        column = self.results.identify_column(event.x)
+        if not item:
+            return
+        path = self._visible_paths.get(item)
+        if path is None:
+            return
+        if column == "#4":
+            state = self.store.file_state(path)
+            self.store.set_file_state(path, completed=state.get("completed") is not True)
+            self.refresh()
+        elif column == "#5":
+            self.edit_ratings(path)
+
+    def edit_ratings(self, path: Path) -> None:
+        state = self.store.file_state(path)
+        dialog = tk.Toplevel(self.root)
+        dialog.title(f"File ratings - {path.name}")
+        dialog.transient(self.root)
+        dialog.resizable(False, False)
+        frame = ttk.Frame(dialog, padding=12)
+        frame.pack(fill="both", expand=True)
+        ttk.Label(frame, text=path.name).pack(anchor="w", pady=(0, 10))
+        difficulty = tk.IntVar(value=int(state.get("difficulty", 5)))
+        performance = tk.IntVar(value=int(state.get("performance", 5)))
+        ttk.Label(frame, text="Difficulty (1 = easy, 10 = hard)").pack(anchor="w")
+        ttk.Scale(frame, from_=1, to=10, variable=difficulty, orient="horizontal").pack(fill="x", pady=(2, 10))
+        difficulty_value = ttk.Label(frame, textvariable=difficulty)
+        difficulty_value.pack(anchor="e")
+        ttk.Label(frame, text="Performance (1 = poor, 10 = excellent)").pack(anchor="w", pady=(8, 0))
+        ttk.Scale(frame, from_=1, to=10, variable=performance, orient="horizontal").pack(fill="x", pady=(2, 0))
+        ttk.Label(frame, textvariable=performance).pack(anchor="e")
+
+        def save_ratings() -> None:
+            self.store.set_file_state(path, difficulty=difficulty.get(), performance=performance.get())
+            dialog.destroy()
+            self.refresh()
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x", pady=(12, 0))
+        ttk.Button(buttons, text="Save", command=save_ratings).pack(side="right")
+        ttk.Button(buttons, text="Cancel", command=dialog.destroy).pack(side="right", padx=(0, 6))
 
     def selected_path(self) -> Path | None:
         selection = self.results.selection()
