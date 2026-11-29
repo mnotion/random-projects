@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import stat
 import tempfile
@@ -32,12 +33,64 @@ class FileStore:
     def __init__(self, root: Path | str, *, max_index_bytes: int = 2_000_000) -> None:
         self.root = Path(root).expanduser().resolve()
         self.backup_dir = self.root / "backups"
+        self.state_file = self.root / ".file_browser_state.json"
+        self._state: dict[str, dict[str, object]] = {}
         self.max_index_bytes = max_index_bytes
         self._write_lock = threading.RLock()
 
     def ensure_layout(self) -> None:
         self.root.mkdir(parents=True, exist_ok=True)
         self.backup_dir.mkdir(parents=True, exist_ok=True)
+        self._load_state()
+
+    def _load_state(self) -> None:
+        if not self.state_file.is_file():
+            self._state = {}
+            return
+        try:
+            data = json.loads(self.state_file.read_text(encoding="utf-8"))
+            self._state = data if isinstance(data, dict) else {}
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            self._state = {}
+
+    def _save_state(self) -> None:
+        self.root.mkdir(parents=True, exist_ok=True)
+        temporary = self.state_file.with_suffix(".tmp")
+        temporary.write_text(json.dumps(self._state, indent=2, sort_keys=True), encoding="utf-8")
+        os.replace(temporary, self.state_file)
+
+    def file_state(self, path: Path | str) -> dict[str, object]:
+        target = self.resolve_file(path)
+        relative = target.relative_to(self.root).as_posix()
+        value = self._state.get(relative, {})
+        return dict(value) if isinstance(value, dict) else {}
+
+    def set_file_state(
+        self, path: Path | str, *, completed: bool | None = None,
+        difficulty: int | None = None, performance: int | None = None,
+    ) -> None:
+        target = self.resolve_file(path)
+        relative = target.relative_to(self.root).as_posix()
+        state = self._state.setdefault(relative, {})
+        if completed is not None:
+            state["completed"] = bool(completed)
+        if difficulty is not None:
+            if not 1 <= difficulty <= 10:
+                raise ValueError("Difficulty must be between 1 and 10.")
+            state["difficulty"] = difficulty
+        if performance is not None:
+            if not 1 <= performance <= 10:
+                raise ValueError("Performance must be between 1 and 10.")
+            state["performance"] = performance
+        self._save_state()
+
+    def completed_files(self) -> list[Path]:
+        completed = []
+        for path in self.iter_files():
+            state = self.file_state(path)
+            if state.get("completed") is True:
+                completed.append(path)
+        return sorted(completed, key=lambda item: item.relative_to(self.root).as_posix().casefold())
 
     @staticmethod
     def _is_relative_to(path: Path, parent: Path) -> bool:
@@ -94,17 +147,19 @@ class FileStore:
                 if candidate.is_symlink():
                     continue
                 try:
-                    if candidate.is_file():
+                    if candidate.is_file() and candidate != self.state_file:
                         yield candidate
                 except OSError:
                     continue
 
-    def search(self, query: str = "", *, search_text: bool = True) -> list[Path]:
+    def search(self, query: str = "", *, search_text: bool = True, include_completed: bool = False) -> list[Path]:
         """Search relative paths and small common-text files case-insensitively."""
         needle = query.strip().casefold()
         matches: list[Path] = []
         for path in self.iter_files():
             try:
+                if not include_completed and self.file_state(path).get("completed") is True:
+                    continue
                 relative_name = path.relative_to(self.root).as_posix()
                 if not needle or needle in relative_name.casefold():
                     matches.append(path)
