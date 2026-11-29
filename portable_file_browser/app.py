@@ -1,6 +1,7 @@
 """Portable file browser; runtime dependencies are Python's standard library."""
 from __future__ import annotations
 
+import ctypes
 import os
 import subprocess
 import sys
@@ -495,8 +496,33 @@ class FileBrowserApp:
         ttk.Button(buttons, text="Cancel", style="Quiet.TButton", command=editor.destroy).pack(side="right", padx=(0, 7))
 
 
+def enable_windows_dpi_awareness() -> int | None:
+    """Opt into native Windows DPI rendering before Tk creates any windows."""
+    if sys.platform != "win32":
+        return None
+    try:
+        # PER_MONITOR_AWARE_V2 prevents Windows from bitmap-scaling the whole UI.
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except (AttributeError, OSError):
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except (AttributeError, OSError):
+            try:
+                ctypes.windll.user32.SetProcessDPIAware()
+            except (AttributeError, OSError):
+                pass
+    try:
+        return int(ctypes.windll.user32.GetDpiForSystem())
+    except (AttributeError, OSError):
+        return None
+
+
 def main() -> None:
+    system_dpi = enable_windows_dpi_awareness()
     root = tk.Tk()
+    if system_dpi:
+        # Tk uses points for fonts/padding; match its scaling to the native display DPI.
+        root.tk.call("tk", "scaling", system_dpi / 72.0)
     FileBrowserApp(root)
     root.mainloop()
 
