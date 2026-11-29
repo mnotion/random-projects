@@ -28,6 +28,12 @@ def application_directory() -> Path:
     return Path(__file__).resolve().parent
 
 
+def bundled_resource(name: str) -> Path:
+    """Locate a resource bundled by PyInstaller, or beside the source file."""
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    return base / name
+
+
 def find_word_executable() -> Path | None:
     """Find Word through Windows registration and common Office paths."""
     if sys.platform != "win32":
@@ -760,6 +766,12 @@ def enable_windows_dpi_awareness() -> int | None:
 def main() -> None:
     system_dpi = enable_windows_dpi_awareness()
     root = tk.Tk()
+    icon_path = bundled_resource("FileBrowse.ico")
+    if sys.platform == "win32" and icon_path.is_file():
+        try:
+            root.iconbitmap(default=str(icon_path))
+        except tk.TclError:
+            pass
     if system_dpi:
         # Tk uses points for fonts/padding; match its scaling to the native display DPI.
         root.tk.call("tk", "scaling", system_dpi / 72.0)
