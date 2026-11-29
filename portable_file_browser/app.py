@@ -63,6 +63,36 @@ def open_with_system(path: Path) -> None:
         subprocess.Popen(["xdg-open", str(path)], close_fds=True)
 
 
+class RoundedButton(tk.Canvas):
+    """Rounded canvas button with hover and press feedback."""
+    def __init__(self, parent, text, command, primary=False):
+        self.label, self.command = text, command
+        self.base = "#7c9cff" if primary else "#273449"
+        self.hover = "#91aaff" if primary else "#3a4b65"
+        self.pressed = "#6886df" if primary else "#1b293d"
+        self.foreground = "#101827" if primary else "#e5edf7"
+        self.button_width = max(112, len(text) * 9 + 42)
+        super().__init__(parent, width=self.button_width, height=46,
+                         bg=parent.cget("background"), highlightthickness=0, bd=0,
+                         relief="flat", cursor="hand2")
+        self.shape = self.create_polygon(12, 0, self.button_width-12, 0,
+            self.button_width, 12, self.button_width, 34, self.button_width-12, 46,
+            12, 46, 0, 34, 0, 12, smooth=True, splinesteps=24,
+            fill=self.base, outline="")
+        self.caption = self.create_text(self.button_width/2, 23, text=text,
+            fill=self.foreground, font=("Segoe UI Semibold", 10))
+        self.bind("<Enter>", lambda _e: self.itemconfigure(self.shape, fill=self.hover))
+        self.bind("<Leave>", lambda _e: self.itemconfigure(self.shape, fill=self.base))
+        self.bind("<ButtonPress-1>", lambda _e: self.itemconfigure(self.shape, fill=self.pressed))
+        self.bind("<ButtonRelease-1>", self._release)
+
+    def _release(self, event):
+        inside = 0 <= event.x <= self.winfo_width() and 0 <= event.y <= self.winfo_height()
+        self.itemconfigure(self.shape, fill=self.hover if inside else self.base)
+        if inside:
+            self.after(65, self.command)
+
+
 class FileBrowserApp:
     BG = "#111827"
     PANEL = "#1f2937"
@@ -73,6 +103,7 @@ class FileBrowserApp:
     ACCENT = "#7c9cff"
     ACCENT_HOVER = "#91aaff"
     GREEN = "#55c99a"
+    GOLD = "#ffd166"
 
     def _configure_styles(self) -> None:
         style = ttk.Style(self.root)
@@ -115,7 +146,7 @@ class FileBrowserApp:
         style.map("Quiet.TButton", background=[("active", self.PANEL_ALT)],
                   foreground=[("active", self.TEXT)])
         style.configure("Treeview", background="#172235", fieldbackground="#172235",
-                        foreground=self.TEXT, rowheight=50, borderwidth=0,
+                        foreground=self.GOLD, rowheight=50, borderwidth=0,
                         font=("Segoe UI", 10))
         style.configure("Treeview.Heading", background=self.PANEL_ALT, foreground="#b8c7dc",
                         borderwidth=0, padding=(14, 15), font=("Segoe UI Semibold", 10))
@@ -150,9 +181,6 @@ class FileBrowserApp:
         heading = ttk.Frame(header, style="App.TFrame")
         heading.pack(side="left", fill="x", expand=True)
         ttk.Label(heading, text="Your files, in order.", style="Header.TLabel").pack(anchor="w")
-        ttk.Label(heading, text="Search, organise and track your work from one place.",
-                  style="Subtitle.TLabel").pack(anchor="w", pady=(3, 0))
-        ttk.Label(header, text="●  LOCAL LIBRARY", style="Pulse.TLabel").pack(side="right", anchor="center")
 
         search_panel = ttk.Frame(outer, style="Panel.TFrame", padding=22)
         search_panel.pack(fill="x", pady=(0, 22))
@@ -163,13 +191,9 @@ class FileBrowserApp:
         self.search_entry = ttk.Entry(search_row, textvariable=self.query)
         self.search_entry.pack(side="left", fill="x", expand=True)
         self.search_entry.bind("<Return>", lambda _event: self.refresh())
-        ttk.Button(search_row, text="Search", style="Primary.TButton",
-                   command=self.refresh).pack(side="left", padx=(9, 0))
-        ttk.Button(search_row, text="Refresh", style="Quiet.TButton",
-                   command=self.refresh).pack(side="left", padx=(7, 0))
-        self.completed_button = ttk.Button(search_row, text="Completed",
-                                           command=self.toggle_completed_view)
-        self.completed_button.pack(side="left", padx=(7, 0))
+        RoundedButton(search_row, "Refresh", self.refresh).pack(side="left", padx=(12, 0))
+        self.completed_button = RoundedButton(search_row, "Completed", self.toggle_completed_view)
+        self.completed_button.pack(side="left", padx=(9, 0))
 
         list_header = ttk.Frame(outer, style="App.TFrame")
         list_header.pack(fill="x", pady=(5, 13))
@@ -186,7 +210,7 @@ class FileBrowserApp:
         self.results.heading("path", text="LOCATION")
         self.results.heading("size", text="SIZE", anchor="e")
         self.results.heading("completed", text="DONE", anchor="center")
-        self.results.heading("ratings", text="DIFFICULTY  /  PERFORMANCE", anchor="center")
+        self.results.heading("ratings", text="D  /  F", anchor="center")
         self.results.column("name", width=300, minwidth=210, anchor="w")
         self.results.column("path", width=500, minwidth=250, anchor="w")
         self.results.column("size", width=110, minwidth=85, anchor="e")
@@ -194,28 +218,27 @@ class FileBrowserApp:
         self.results.column("ratings", width=260, minwidth=210, anchor="center")
         self.results.tag_configure("odd", background="#1b293d")
         self.results.tag_configure("even", background="#172235")
-        self.results.tag_configure("word", foreground="#a9c2ff")
-        self.results.tag_configure("pdf", foreground="#ff9d9d")
-        self.results.tag_configure("completed", foreground=self.GREEN)
+        self.results.tag_configure("word", foreground=self.GOLD)
+        self.results.tag_configure("pdf", foreground=self.GOLD)
+        self.results.tag_configure("completed", foreground=self.GOLD)
+        self.results.tag_configure("hover", background="#35435a", foreground="#ffe29a")
         scrollbar = ttk.Scrollbar(list_panel, orient="vertical", command=self.results.yview)
         self.results.configure(yscrollcommand=scrollbar.set)
         self.results.pack(side="left", fill="both", expand=True, padx=(12, 0), pady=12)
         scrollbar.pack(side="right", fill="y", padx=(0, 8), pady=12)
         self.results.bind("<Button-1>", self.on_results_click)
         self.results.bind("<Double-1>", lambda _event: self.open_selected())
+        self.results.bind("<Motion>", self._on_row_hover)
+        self.results.bind("<Leave>", self._clear_row_hover)
+        self._hovered_item = None
 
         actions_panel = ttk.Frame(outer, style="App.TFrame")
         actions_panel.pack(fill="x", pady=(22, 0))
-        ttk.Button(actions_panel, text="Open file", style="Primary.TButton",
-                   command=self.open_selected).pack(side="left")
-        ttk.Button(actions_panel, text="Open with Word", style="Quiet.TButton",
-                   command=self.open_with_word).pack(side="left", padx=(7, 0))
-        ttk.Button(actions_panel, text="Open with Journal", style="Quiet.TButton",
-                   command=self.open_with_journal).pack(side="left", padx=(7, 0))
-        ttk.Button(actions_panel, text="Edit text", style="Quiet.TButton",
-                   command=self.edit_selected).pack(side="left", padx=(7, 0))
-        ttk.Button(actions_panel, text="Open folder", style="Quiet.TButton",
-                   command=self.open_data_folder).pack(side="right")
+        RoundedButton(actions_panel, "Open file", self.open_selected, primary=True).pack(side="left")
+        RoundedButton(actions_panel, "Open with Word", self.open_with_word).pack(side="left", padx=(9, 0))
+        RoundedButton(actions_panel, "Open with Journal", self.open_with_journal).pack(side="left", padx=(9, 0))
+        RoundedButton(actions_panel, "Edit text", self.edit_selected).pack(side="left", padx=(9, 0))
+        RoundedButton(actions_panel, "Open folder", self.open_data_folder).pack(side="right")
 
         footer = ttk.Frame(outer, style="App.TFrame")
         footer.pack(fill="x", pady=(20, 0))
@@ -226,7 +249,6 @@ class FileBrowserApp:
 
         self.refresh()
         self.search_entry.focus_set()
-        self._animate_indicator()
 
     @staticmethod
     def _format_size(size: int) -> str:
@@ -292,11 +314,26 @@ class FileBrowserApp:
             f"{len(files):,} {view} file(s)  ·  Click Done to toggle completion, or ratings to edit."
         )
 
+    def _on_row_hover(self, event):
+        item = self.results.identify_row(event.y)
+        if item == self._hovered_item:
+            return
+        self._clear_row_hover()
+        self._hovered_item = item or None
+        if item:
+            tags = list(self.results.item(item, "tags"))
+            self.results.item(item, tags=tuple(tags + ["hover"]))
+
+    def _clear_row_hover(self, _event=None):
+        if self._hovered_item and self.results.exists(self._hovered_item):
+            tags = list(self.results.item(self._hovered_item, "tags"))
+            self.results.item(self._hovered_item, tags=tuple(t for t in tags if t != "hover"))
+        self._hovered_item = None
+
     def toggle_completed_view(self) -> None:
         self._show_completed = not self._show_completed
-        self.completed_button.configure(
-            text="Back to search" if self._show_completed else "Completed"
-        )
+        self.completed_button.label = "Back to search" if self._show_completed else "Completed"
+        self.completed_button.itemconfigure(self.completed_button.caption, text=self.completed_button.label)
         self.refresh()
 
     def on_results_click(self, event: tk.Event) -> None:
@@ -352,10 +389,8 @@ class FileBrowserApp:
 
         buttons = ttk.Frame(frame, style="Panel.TFrame")
         buttons.pack(fill="x", pady=(22, 0))
-        ttk.Button(buttons, text="Cancel", style="Quiet.TButton",
-                   command=dialog.destroy).pack(side="right")
-        ttk.Button(buttons, text="Save ratings", style="Primary.TButton",
-                   command=save_ratings).pack(side="right", padx=(0, 8))
+        RoundedButton(buttons, "Cancel", dialog.destroy).pack(side="right")
+        RoundedButton(buttons, "Save ratings", save_ratings, primary=True).pack(side="right", padx=(0, 10))
 
         dialog.update_idletasks()
         x = self.root.winfo_rootx() + (self.root.winfo_width() - dialog.winfo_width()) // 2
@@ -492,8 +527,8 @@ class FileBrowserApp:
 
         buttons = ttk.Frame(frame)
         buttons.grid(row=3, column=0, columnspan=2, sticky="e", pady=(8, 0))
-        ttk.Button(buttons, text="Save changes", style="Primary.TButton", command=save).pack(side="right")
-        ttk.Button(buttons, text="Cancel", style="Quiet.TButton", command=editor.destroy).pack(side="right", padx=(0, 7))
+        RoundedButton(buttons, "Save changes", save, primary=True).pack(side="right")
+        RoundedButton(buttons, "Cancel", editor.destroy).pack(side="right", padx=(0, 9))
 
 
 def enable_windows_dpi_awareness() -> int | None:
