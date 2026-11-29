@@ -7,6 +7,7 @@ from datetime import datetime
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import queue
 import tkinter as tk
@@ -745,9 +746,18 @@ class FileBrowserApp:
             word_app = None
             document = None
             initialized = False
+            temporary_pdf = None
             try:
                 import pythoncom
                 import win32com.client
+                # Create the temporary PDF in the destination directory so the
+                # final atomic replacement stays on the same filesystem.
+                with tempfile.NamedTemporaryFile(
+                    prefix=f".{output.stem}.", suffix=".tmp.pdf",
+                    dir=str(output.parent), delete=False
+                ) as temporary:
+                    temporary_pdf = Path(temporary.name)
+                temporary_pdf.unlink()
                 pythoncom.CoInitialize()
                 initialized = True
                 word_app = win32com.client.DispatchEx("Word.Application")
@@ -757,17 +767,20 @@ class FileBrowserApp:
                     str(path), ReadOnly=True, AddToRecentFiles=False, Visible=False
                 )
                 # 17 is Word's wdExportFormatPDF constant.
-                document.ExportAsFixedFormat(str(output), 17)
+                document.ExportAsFixedFormat(str(temporary_pdf), 17)
                 document.Close(False)
                 document = None
                 word_app.Quit()
                 word_app = None
-                if not output.is_file() or output.stat().st_size == 0:
+                if not temporary_pdf.is_file() or temporary_pdf.stat().st_size == 0:
                     raise RuntimeError("Word did not create a valid PDF.")
-                results.put((True, str(output)))
+                results.put((True, str(temporary_pdf)))
+                temporary_pdf = None
             except Exception as error:
                 results.put((False, str(error)))
             finally:
+                if temporary_pdf is not None:
+                    temporary_pdf.unlink(missing_ok=True)
                 try:
                     if document is not None:
                         document.Close(False)
@@ -798,14 +811,24 @@ class FileBrowserApp:
                 messagebox.showerror("PDF conversion failed", value, parent=self.root)
                 self._log("pdf_conversion_failed", file=str(path.relative_to(self.store.root)), error=value)
                 return
-            pdf_path = Path(value)
-            self._log("file_converted_to_pdf", source=str(path.relative_to(self.store.root)),
-                      output=str(pdf_path.relative_to(self.store.root)))
+            temporary_pdf = Path(value)
+            pdf_path = path.with_suffix(".pdf")
             try:
+                pdf_data = temporary_pdf.read_bytes()
+                backup = self.store.replace_bytes(pdf_path, pdf_data)
+                temporary_pdf.unlink(missing_ok=True)
+                self._log(
+                    "file_converted_to_pdf",
+                    source=str(path.relative_to(self.store.root)),
+                    output=str(pdf_path.relative_to(self.store.root)),
+                    backup=str(backup.relative_to(self.store.root)) if backup else None,
+                    atomic_replace=True,
+                )
                 open_with_system(pdf_path)
                 self._record_open(pdf_path)
             except Exception as error:
-                messagebox.showerror("Could not open PDF", str(error), parent=self.root)
+                temporary_pdf.unlink(missing_ok=True)
+                messagebox.showerror("Could not save or open PDF", str(error), parent=self.root)
 
         threading.Thread(target=convert, name="WordPdfConversion", daemon=True).start()
         dialog.after(100, check_result)
