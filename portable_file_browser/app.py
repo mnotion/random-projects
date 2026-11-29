@@ -158,8 +158,8 @@ class FileBrowserApp:
         style.map("Quiet.TButton", background=[("active", self.PANEL_ALT)],
                   foreground=[("active", self.TEXT)])
         style.configure("Treeview", background="#172235", fieldbackground="#172235",
-                        foreground=self.GOLD, rowheight=50, borderwidth=0,
-                        font=("Segoe UI", 10))
+                        foreground=self.GOLD, rowheight=40, borderwidth=0,
+                        font=("Segoe UI", 9))
         style.configure("Treeview.Heading", background=self.PANEL_ALT, foreground="#b8c7dc",
                         borderwidth=0, padding=(14, 15), font=("Segoe UI Semibold", 10))
         style.map("Treeview", background=[("selected", "#334b75")],
@@ -196,7 +196,6 @@ class FileBrowserApp:
 
         search_panel = ttk.Frame(outer, style="Panel.TFrame", padding=22)
         search_panel.pack(fill="x", pady=(0, 22))
-        ttk.Label(search_panel, text="SEARCH YOUR LIBRARY", style="Section.TLabel").pack(anchor="w", pady=(0, 14))
         search_row = ttk.Frame(search_panel, style="Panel.TFrame")
         search_row.pack(fill="x")
         self.query = tk.StringVar()
@@ -209,7 +208,6 @@ class FileBrowserApp:
 
         list_header = ttk.Frame(outer, style="App.TFrame")
         list_header.pack(fill="x", pady=(5, 13))
-        ttk.Label(list_header, text="FILE LIBRARY", style="Subtitle.TLabel").pack(side="left")
         self.count_label = ttk.Label(list_header, text="0 files", style="Subtitle.TLabel")
         self.count_label.pack(side="right")
 
@@ -369,7 +367,7 @@ class FileBrowserApp:
         dialog.configure(background=self.BG)
         dialog.transient(self.root)
         dialog.resizable(False, False)
-        dialog.geometry("520x420")
+        dialog.geometry("540x590")
         frame = ttk.Frame(dialog, style="Panel.TFrame", padding=30)
         frame.pack(fill="both", expand=True, padx=16, pady=16)
         ttk.Label(frame, text="Rate this file", style="DialogHeader.TLabel").pack(anchor="w")
