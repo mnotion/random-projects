@@ -26,9 +26,12 @@ def render(size: int) -> Image.Image:
     width, height = bounds[2] - bounds[0], bounds[3] - bounds[1]
     x = (canvas.width - width) / 2 - bounds[0]
     y = (canvas.height - height) / 2 - bounds[1] - size * scale * 0.035
-    draw.text((x, y), "f", font=font, fill="#FFFFFF")
+    outline = max(1, scale)
+    draw.text((x, y), "f", font=font, fill="#FFFFFF",
+              stroke_width=outline, stroke_fill="#4B5563")
     f_width = draw.textlength("f", font=font)
-    draw.text((x + f_width - size * scale * 0.035, y), "b", font=font, fill="#A3A3A3")
+    draw.text((x + f_width - size * scale * 0.035, y), "b", font=font,
+              fill="#9CA3AF", stroke_width=outline, stroke_fill="#4B5563")
     return canvas.resize((size, size), Image.Resampling.LANCZOS)
 
 
