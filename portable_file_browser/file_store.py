@@ -84,6 +84,47 @@ class FileStore:
             state["performance"] = performance
         self._save_state()
 
+
+    def clear_file_ratings(self, path: Path | str) -> None:
+        """Remove difficulty and performance ratings without changing completion state."""
+        target = self.resolve_file(path)
+        relative = target.relative_to(self.root).as_posix()
+        state = self._state.get(relative)
+        if isinstance(state, dict):
+            state.pop("difficulty", None)
+            state.pop("performance", None)
+            if not state:
+                self._state.pop(relative, None)
+            self._save_state()
+
+    def record_opened(self, path: Path | str) -> None:
+        """Persist the latest successful open initiated by this application."""
+        target = self.resolve_file(path)
+        if not target.is_file():
+            raise FileNotFoundError(target)
+        relative = target.relative_to(self.root).as_posix()
+        state = self._state.setdefault(relative, {})
+        state["opened_at"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        self._save_state()
+
+    def recent_files(self) -> list[tuple[Path, str]]:
+        """Return existing files opened through the app, newest first."""
+        recent: list[tuple[Path, str]] = []
+        for relative, state in self._state.items():
+            if not isinstance(state, dict):
+                continue
+            opened_at = state.get("opened_at")
+            if not isinstance(opened_at, str):
+                continue
+            try:
+                path = self.resolve_file(relative)
+                if path.is_file():
+                    recent.append((path, opened_at))
+            except (OSError, ValueError):
+                continue
+        recent.sort(key=lambda item: item[1], reverse=True)
+        return recent
+
     def completed_files(self) -> list[Path]:
         completed = []
         for path in self.iter_files():
