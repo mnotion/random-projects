@@ -63,62 +63,167 @@ def open_with_system(path: Path) -> None:
 
 
 class FileBrowserApp:
+    BG = "#111827"
+    PANEL = "#1f2937"
+    PANEL_ALT = "#273449"
+    BORDER = "#344256"
+    TEXT = "#e5edf7"
+    MUTED = "#9aa9bd"
+    ACCENT = "#7c9cff"
+    ACCENT_HOVER = "#91aaff"
+    GREEN = "#55c99a"
+
+    def _configure_styles(self) -> None:
+        style = ttk.Style(self.root)
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
+        self.root.configure(background=self.BG)
+        style.configure(".", font=("Segoe UI", 10), background=self.BG, foreground=self.TEXT)
+        style.configure("App.TFrame", background=self.BG)
+        style.configure("Panel.TFrame", background=self.PANEL)
+        style.configure("Header.TLabel", background=self.BG, foreground=self.TEXT,
+                        font=("Segoe UI Semibold", 23))
+        style.configure("Subtitle.TLabel", background=self.BG, foreground=self.MUTED,
+                        font=("Segoe UI", 10))
+        style.configure("Section.TLabel", background=self.PANEL, foreground=self.TEXT,
+                        font=("Segoe UI Semibold", 11))
+        style.configure("Muted.TLabel", background=self.PANEL, foreground=self.MUTED,
+                        font=("Segoe UI", 9))
+        style.configure("Status.TLabel", background=self.BG, foreground=self.MUTED,
+                        font=("Segoe UI", 9))
+        style.configure("Pulse.TLabel", background=self.BG, foreground=self.GREEN,
+                        font=("Segoe UI", 11, "bold"))
+        style.configure("TEntry", fieldbackground="#172235", foreground=self.TEXT,
+                        insertcolor=self.TEXT, bordercolor=self.BORDER, lightcolor=self.BORDER,
+                        darkcolor=self.BORDER, padding=(11, 9), font=("Segoe UI", 10))
+        style.map("TEntry", bordercolor=[("focus", self.ACCENT)])
+        style.configure("TButton", background=self.PANEL_ALT, foreground=self.TEXT,
+                        bordercolor=self.BORDER, padding=(12, 8), font=("Segoe UI Semibold", 9))
+        style.map("TButton", background=[("active", "#35445c"), ("pressed", "#26364e")],
+                  foreground=[("disabled", self.MUTED)])
+        style.configure("Primary.TButton", background=self.ACCENT, foreground="#101827",
+                        bordercolor=self.ACCENT, padding=(15, 9))
+        style.map("Primary.TButton", background=[("active", self.ACCENT_HOVER),
+                                                  ("pressed", "#6b88df")])
+        style.configure("Quiet.TButton", background=self.PANEL, foreground=self.MUTED,
+                        bordercolor=self.PANEL, padding=(11, 8))
+        style.map("Quiet.TButton", background=[("active", self.PANEL_ALT)],
+                  foreground=[("active", self.TEXT)])
+        style.configure("Treeview", background="#172235", fieldbackground="#172235",
+                        foreground=self.TEXT, rowheight=38, borderwidth=0,
+                        font=("Segoe UI", 9))
+        style.configure("Treeview.Heading", background=self.PANEL_ALT, foreground="#b8c7dc",
+                        borderwidth=0, padding=(10, 11), font=("Segoe UI Semibold", 9))
+        style.map("Treeview", background=[("selected", "#334b75")],
+                  foreground=[("selected", "#ffffff")])
+        style.map("Treeview.Heading", background=[("active", "#3a4b65")])
+        style.configure("Vertical.TScrollbar", background=self.PANEL_ALT,
+                        troughcolor="#172235", bordercolor="#172235", arrowcolor=self.MUTED)
+        style.configure("Horizontal.TScrollbar", background=self.PANEL_ALT,
+                        troughcolor="#172235", bordercolor="#172235", arrowcolor=self.MUTED)
+        style.configure("TScale", background=self.PANEL, troughcolor="#40516b")
+
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.store = FileStore(application_directory() / "stuff")
         self.store.ensure_layout()
         self._visible_paths: dict[str, Path] = {}
         self._show_completed = False
+        self._refresh_generation = 0
+        self._pulse_index = 0
 
-        root.title("Portable File Browser")
-        root.geometry("920x560")
-        root.minsize(620, 360)
+        self._configure_styles()
+        root.title("File Browser")
+        root.geometry("1080x700")
+        root.minsize(780, 520)
 
-        outer = ttk.Frame(root, padding=10)
+        outer = ttk.Frame(root, style="App.TFrame", padding=(28, 22, 28, 18))
         outer.pack(fill="both", expand=True)
-        ttk.Label(outer, text=f"Search folder: {self.store.root}").pack(anchor="w", pady=(0, 8))
 
-        search_row = ttk.Frame(outer)
-        search_row.pack(fill="x", pady=(0, 8))
+        header = ttk.Frame(outer, style="App.TFrame")
+        header.pack(fill="x", pady=(0, 22))
+        heading = ttk.Frame(header, style="App.TFrame")
+        heading.pack(side="left", fill="x", expand=True)
+        ttk.Label(heading, text="Your files, in order.", style="Header.TLabel").pack(anchor="w")
+        ttk.Label(heading, text="Search, organise and track your work from one place.",
+                  style="Subtitle.TLabel").pack(anchor="w", pady=(3, 0))
+        ttk.Label(header, text="●  LOCAL LIBRARY", style="Pulse.TLabel").pack(side="right", anchor="center")
+
+        search_panel = ttk.Frame(outer, style="Panel.TFrame", padding=15)
+        search_panel.pack(fill="x", pady=(0, 15))
+        ttk.Label(search_panel, text="SEARCH YOUR LIBRARY", style="Section.TLabel").pack(anchor="w", pady=(0, 9))
+        search_row = ttk.Frame(search_panel, style="Panel.TFrame")
+        search_row.pack(fill="x")
         self.query = tk.StringVar()
         self.search_entry = ttk.Entry(search_row, textvariable=self.query)
         self.search_entry.pack(side="left", fill="x", expand=True)
         self.search_entry.bind("<Return>", lambda _event: self.refresh())
-        ttk.Button(search_row, text="Search", command=self.refresh).pack(side="left", padx=(6, 0))
-        ttk.Button(search_row, text="Refresh", command=self.refresh).pack(side="left", padx=(6, 0))
-        self.completed_button = ttk.Button(search_row, text="Show completed", command=self.toggle_completed_view)
-        self.completed_button.pack(side="left", padx=(6, 0))
+        ttk.Button(search_row, text="Search", style="Primary.TButton",
+                   command=self.refresh).pack(side="left", padx=(9, 0))
+        ttk.Button(search_row, text="Refresh", style="Quiet.TButton",
+                   command=self.refresh).pack(side="left", padx=(7, 0))
+        self.completed_button = ttk.Button(search_row, text="Completed",
+                                           command=self.toggle_completed_view)
+        self.completed_button.pack(side="left", padx=(7, 0))
 
+        list_header = ttk.Frame(outer, style="App.TFrame")
+        list_header.pack(fill="x", pady=(3, 9))
+        ttk.Label(list_header, text="FILE LIBRARY", style="Subtitle.TLabel").pack(side="left")
+        self.count_label = ttk.Label(list_header, text="0 files", style="Subtitle.TLabel")
+        self.count_label.pack(side="right")
+
+        list_panel = ttk.Frame(outer, style="Panel.TFrame", padding=1)
+        list_panel.pack(fill="both", expand=True)
         columns = ("name", "path", "size", "completed", "ratings")
-        self.results = ttk.Treeview(outer, columns=columns, show="headings", selectmode="browse")
-        self.results.heading("name", text="File")
-        self.results.heading("path", text="Relative path")
-        self.results.heading("size", text="Size")
-        self.results.heading("completed", text="Done")
-        self.results.heading("ratings", text="Difficulty / performance")
-        self.results.tag_configure("word", foreground="blue")
-        self.results.tag_configure("pdf", foreground="red")
-        self.results.column("name", width=220, anchor="w")
-        self.results.column("path", width=550, anchor="w")
-        self.results.column("size", width=75, anchor="e")
-        self.results.column("completed", width=65, anchor="center")
-        self.results.column("ratings", width=170, anchor="center")
+        self.results = ttk.Treeview(list_panel, columns=columns, show="headings",
+                                    selectmode="browse")
+        self.results.heading("name", text="FILE")
+        self.results.heading("path", text="LOCATION")
+        self.results.heading("size", text="SIZE", anchor="e")
+        self.results.heading("completed", text="DONE", anchor="center")
+        self.results.heading("ratings", text="DIFFICULTY  /  PERFORMANCE", anchor="center")
+        self.results.column("name", width=230, minwidth=150, anchor="w")
+        self.results.column("path", width=420, minwidth=160, anchor="w")
+        self.results.column("size", width=90, minwidth=70, anchor="e")
+        self.results.column("completed", width=80, minwidth=70, anchor="center")
+        self.results.column("ratings", width=210, minwidth=170, anchor="center")
+        self.results.tag_configure("odd", background="#1b293d")
+        self.results.tag_configure("even", background="#172235")
+        self.results.tag_configure("word", foreground="#a9c2ff")
+        self.results.tag_configure("pdf", foreground="#ff9d9d")
+        self.results.tag_configure("completed", foreground=self.GREEN)
+        scrollbar = ttk.Scrollbar(list_panel, orient="vertical", command=self.results.yview)
+        self.results.configure(yscrollcommand=scrollbar.set)
+        self.results.pack(side="left", fill="both", expand=True, padx=(8, 0), pady=8)
+        scrollbar.pack(side="right", fill="y", padx=(0, 5), pady=8)
         self.results.bind("<Button-1>", self.on_results_click)
-        self.results.pack(fill="both", expand=True)
         self.results.bind("<Double-1>", lambda _event: self.open_selected())
 
-        actions = ttk.Frame(outer)
-        actions.pack(fill="x", pady=(8, 0))
-        ttk.Button(actions, text="Open", command=self.open_selected).pack(side="left")
-        ttk.Button(actions, text="Open with Word", command=self.open_with_word).pack(side="left", padx=(6, 0))
-        ttk.Button(actions, text="Open with Microsoft Journal", command=self.open_with_journal).pack(side="left", padx=(6, 0))
-        ttk.Button(actions, text="Edit text file", command=self.edit_selected).pack(side="left", padx=(6, 0))
-        ttk.Button(actions, text="Open stuff folder", command=self.open_data_folder).pack(side="left", padx=(6, 0))
+        actions_panel = ttk.Frame(outer, style="App.TFrame")
+        actions_panel.pack(fill="x", pady=(15, 0))
+        ttk.Button(actions_panel, text="Open file", style="Primary.TButton",
+                   command=self.open_selected).pack(side="left")
+        ttk.Button(actions_panel, text="Open with Word", style="Quiet.TButton",
+                   command=self.open_with_word).pack(side="left", padx=(7, 0))
+        ttk.Button(actions_panel, text="Open with Journal", style="Quiet.TButton",
+                   command=self.open_with_journal).pack(side="left", padx=(7, 0))
+        ttk.Button(actions_panel, text="Edit text", style="Quiet.TButton",
+                   command=self.edit_selected).pack(side="left", padx=(7, 0))
+        ttk.Button(actions_panel, text="Open folder", style="Quiet.TButton",
+                   command=self.open_data_folder).pack(side="right")
 
+        footer = ttk.Frame(outer, style="App.TFrame")
+        footer.pack(fill="x", pady=(13, 0))
         self.status = tk.StringVar(value="Ready")
-        ttk.Label(outer, textvariable=self.status).pack(anchor="w", pady=(8, 0))
+        ttk.Label(footer, textvariable=self.status, style="Status.TLabel").pack(side="left")
+        ttk.Label(footer, text="Double-click a file to open it",
+                  style="Status.TLabel").pack(side="right")
+
         self.refresh()
         self.search_entry.focus_set()
+        self._animate_indicator()
 
     @staticmethod
     def _format_size(size: int) -> str:
@@ -129,11 +234,21 @@ class FileBrowserApp:
             value /= 1024
         return f"{size} B"
 
+    def _animate_indicator(self) -> None:
+        colours = (self.GREEN, "#43ad91", "#328d7b", "#43ad91")
+        colour = colours[self._pulse_index % len(colours)]
+        ttk.Style(self.root).configure("Pulse.TLabel", foreground=colour)
+        self._pulse_index += 1
+        self.root.after(520, self._animate_indicator)
+
     def refresh(self) -> None:
+        self._refresh_generation += 1
+        generation = self._refresh_generation
         for item in self.results.get_children():
             self.results.delete(item)
         self._visible_paths.clear()
         files = self.store.completed_files() if self._show_completed else self.store.search(self.query.get())
+        self.count_label.configure(text=f"{len(files):,} {'completed' if self._show_completed else 'files'}")
         for index, path in enumerate(files):
             relative = path.relative_to(self.store.root)
             try:
@@ -143,23 +258,40 @@ class FileBrowserApp:
             item_id = str(index)
             self._visible_paths[item_id] = path
             extension = path.suffix.casefold()
-            tags = ("word",) if extension in {".doc", ".docx"} else (("pdf",) if extension == ".pdf" else ())
             state = self.store.file_state(path)
-            done = "☑" if state.get("completed") is True else "☐"
+            done = "✓  Done" if state.get("completed") is True else "○  Mark"
             difficulty = state.get("difficulty", "—")
             performance = state.get("performance", "—")
-            ratings = f"{difficulty} / {performance}"
-            self.results.insert(
-                "", "end", iid=item_id,
-                values=(path.name, relative.as_posix(), self._format_size(size), done, ratings),
-                tags=tags,
-            )
+            ratings = f"{difficulty}     /     {performance}"
+            tags = ["odd" if index % 2 else "even"]
+            if extension in {".doc", ".docx"}:
+                tags.append("word")
+            elif extension == ".pdf":
+                tags.append("pdf")
+            if state.get("completed") is True:
+                tags.append("completed")
+            values = (path.name, relative.as_posix(), self._format_size(size), done, ratings)
+
+            def add_row(i=item_id, v=values, t=tuple(tags), g=generation, delay=index) -> None:
+                if g != self._refresh_generation:
+                    return
+                self.results.insert("", "end", iid=i, values=v, tags=t)
+
+            # A short stagger gives the list a gentle entrance without delaying large folders.
+            if index < 18:
+                self.root.after(index * 12, add_row)
+            else:
+                add_row()
         view = "completed" if self._show_completed else "searchable"
-        self.status.set(f"{len(files):,} {view} file(s). Click Done to toggle completion; click ratings to edit them.")
+        self.status.set(
+            f"{len(files):,} {view} file(s)  ·  Click Done to toggle completion, or ratings to edit."
+        )
 
     def toggle_completed_view(self) -> None:
         self._show_completed = not self._show_completed
-        self.completed_button.configure(text="Show search results" if self._show_completed else "Show completed")
+        self.completed_button.configure(
+            text="Back to search" if self._show_completed else "Completed"
+        )
         self.refresh()
 
     def on_results_click(self, event: tk.Event) -> None:
@@ -180,31 +312,50 @@ class FileBrowserApp:
     def edit_ratings(self, path: Path) -> None:
         state = self.store.file_state(path)
         dialog = tk.Toplevel(self.root)
-        dialog.title(f"File ratings - {path.name}")
+        dialog.title("File ratings")
+        dialog.configure(background=self.BG)
         dialog.transient(self.root)
         dialog.resizable(False, False)
-        frame = ttk.Frame(dialog, padding=12)
-        frame.pack(fill="both", expand=True)
-        ttk.Label(frame, text=path.name).pack(anchor="w", pady=(0, 10))
+        dialog.geometry("430x340")
+        frame = ttk.Frame(dialog, style="Panel.TFrame", padding=22)
+        frame.pack(fill="both", expand=True, padx=12, pady=12)
+        ttk.Label(frame, text="Rate this file", style="Header.TLabel").pack(anchor="w")
+        ttk.Label(frame, text=path.name, style="Muted.TLabel").pack(anchor="w", pady=(4, 20))
         difficulty = tk.IntVar(value=int(state.get("difficulty", 5)))
         performance = tk.IntVar(value=int(state.get("performance", 5)))
-        ttk.Label(frame, text="Difficulty (1 = easy, 10 = hard)").pack(anchor="w")
-        ttk.Scale(frame, from_=1, to=10, variable=difficulty, orient="horizontal").pack(fill="x", pady=(2, 10))
-        difficulty_value = ttk.Label(frame, textvariable=difficulty)
-        difficulty_value.pack(anchor="e")
-        ttk.Label(frame, text="Performance (1 = poor, 10 = excellent)").pack(anchor="w", pady=(8, 0))
-        ttk.Scale(frame, from_=1, to=10, variable=performance, orient="horizontal").pack(fill="x", pady=(2, 0))
-        ttk.Label(frame, textvariable=performance).pack(anchor="e")
+        ttk.Label(frame, text="DIFFICULTY", style="Section.TLabel").pack(anchor="w")
+        ttk.Label(frame, text="1 = easy     ·     10 = hard", style="Muted.TLabel").pack(anchor="w", pady=(3, 4))
+        difficulty_row = ttk.Frame(frame, style="Panel.TFrame")
+        difficulty_row.pack(fill="x")
+        ttk.Scale(difficulty_row, from_=1, to=10, variable=difficulty,
+                  orient="horizontal").pack(side="left", fill="x", expand=True)
+        ttk.Label(difficulty_row, textvariable=difficulty, style="Section.TLabel",
+                  width=3, anchor="e").pack(side="right", padx=(10, 0))
+        ttk.Label(frame, text="PERFORMANCE", style="Section.TLabel").pack(anchor="w", pady=(18, 0))
+        ttk.Label(frame, text="1 = poor     ·     10 = excellent", style="Muted.TLabel").pack(anchor="w", pady=(3, 4))
+        performance_row = ttk.Frame(frame, style="Panel.TFrame")
+        performance_row.pack(fill="x")
+        ttk.Scale(performance_row, from_=1, to=10, variable=performance,
+                  orient="horizontal").pack(side="left", fill="x", expand=True)
+        ttk.Label(performance_row, textvariable=performance, style="Section.TLabel",
+                  width=3, anchor="e").pack(side="right", padx=(10, 0))
 
         def save_ratings() -> None:
             self.store.set_file_state(path, difficulty=difficulty.get(), performance=performance.get())
             dialog.destroy()
             self.refresh()
 
-        buttons = ttk.Frame(frame)
-        buttons.pack(fill="x", pady=(12, 0))
-        ttk.Button(buttons, text="Save", command=save_ratings).pack(side="right")
-        ttk.Button(buttons, text="Cancel", command=dialog.destroy).pack(side="right", padx=(0, 6))
+        buttons = ttk.Frame(frame, style="Panel.TFrame")
+        buttons.pack(fill="x", pady=(22, 0))
+        ttk.Button(buttons, text="Cancel", style="Quiet.TButton",
+                   command=dialog.destroy).pack(side="right")
+        ttk.Button(buttons, text="Save ratings", style="Primary.TButton",
+                   command=save_ratings).pack(side="right", padx=(0, 8))
+
+        dialog.update_idletasks()
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - dialog.winfo_width()) // 2
+        y = self.root.winfo_rooty() + (self.root.winfo_height() - dialog.winfo_height()) // 2
+        dialog.geometry(f"+{x}+{y}")
 
     def selected_path(self) -> Path | None:
         selection = self.results.selection()
