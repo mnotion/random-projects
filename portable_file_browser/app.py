@@ -240,6 +240,10 @@ class FileBrowserApp:
         self.results.bind("<Double-1>", lambda _event: self.open_selected())
         self.results.bind("<Motion>", self._on_row_hover)
         self.results.bind("<Leave>", self._clear_row_hover)
+        self.results.bind("<MouseWheel>", self._smooth_mousewheel)
+        self.results.bind("<Button-4>", lambda _e: self._smooth_scroll(-1))
+        self.results.bind("<Button-5>", lambda _e: self._smooth_scroll(1))
+        self._scroll_after_id = None
         self._hovered_item = None
 
         actions_panel = ttk.Frame(outer, style="App.TFrame")
@@ -323,6 +327,23 @@ class FileBrowserApp:
         self.status.set(
             f"{len(files):,} {view} file(s)  ·  Click Done to toggle completion, or ratings to edit."
         )
+
+    def _smooth_mousewheel(self, event):
+        self._smooth_scroll(-1 if event.delta > 0 else 1)
+        return "break"
+
+    def _smooth_scroll(self, direction):
+        if self._scroll_after_id:
+            self.root.after_cancel(self._scroll_after_id)
+        remaining = {"steps": 3}
+        def step():
+            if remaining["steps"] <= 0:
+                self._scroll_after_id = None
+                return
+            self.results.yview_scroll(direction, "units")
+            remaining["steps"] -= 1
+            self._scroll_after_id = self.root.after(16, step)
+        step()
 
     def _on_row_hover(self, event):
         item = self.results.identify_row(event.y)
