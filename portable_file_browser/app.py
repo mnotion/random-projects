@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+import json
 from datetime import datetime
 import os
 import subprocess
@@ -248,6 +249,7 @@ class FileBrowserApp:
         RoundedButton(actions_panel, "Open folder", self.open_data_folder).pack(side="right")
 
         self.status = tk.StringVar(value="Ready")
+        self._log("application_started", data_folder=str(self.store.root))
 
         self.refresh()
         self.search_entry.focus_set()
@@ -269,6 +271,7 @@ class FileBrowserApp:
         self.root.after(520, self._animate_indicator)
 
     def refresh(self) -> None:
+        self._log("file_list_refreshed", query=self.query.get(), completed_view=self._show_completed)
         self._row_data = []
         self._selected_item = None
         self._selected_file_path = None
@@ -387,13 +390,17 @@ class FileBrowserApp:
             return
         self._selected_item = row
         self._selected_file_path = self._row_data[row]["path"]
+        selected = self._selected_file_path
+        self._log("file_selected", file=str(selected.relative_to(self.store.root)), name=selected.name)
         self._draw_rows()
         x = self.results.canvasx(event.x)
         width = max(self.results.winfo_width(), 600)
         if width * 0.77 <= x < width * 0.87:
             path = self._row_data[row]["path"]
             state = self.store.file_state(path)
-            self.store.set_file_state(path, completed=state.get("completed") is not True)
+            completed_now = state.get("completed") is not True
+            self.store.set_file_state(path, completed=completed_now)
+            self._log("completion_changed", file=str(path.relative_to(self.store.root)), completed=completed_now)
             self.refresh()
         elif x >= width * 0.87:
             self.edit_ratings(self._row_data[row]["path"])
@@ -424,12 +431,55 @@ class FileBrowserApp:
             self._scroll_after_id = self.root.after(12, step)
         step()
 
+    def show_logs(self) -> None:
+        self._log("logs_viewed")
+        entries = self.store.read_logs()
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Application logs")
+        dialog.geometry("1040x720")
+        dialog.minsize(700, 460)
+        dialog.configure(background=self.BG)
+        dialog.transient(self.root)
+        shell = ttk.Frame(dialog, style="App.TFrame", padding=20)
+        shell.pack(fill="both", expand=True)
+        header = ttk.Frame(shell, style="App.TFrame")
+        header.pack(fill="x", pady=(0, 12))
+        ttk.Label(header, text="APPLICATION LOGS", style="DialogHeader.TLabel").pack(side="left")
+        ttk.Label(header, text=f"{len(entries):,} events", style="Subtitle.TLabel").pack(side="right")
+        panel = ttk.Frame(shell, style="Panel.TFrame", padding=10)
+        panel.pack(fill="both", expand=True)
+        output = tk.Text(panel, wrap="word", background="#172235", foreground=self.TEXT,
+                         insertbackground=self.TEXT, selectbackground="#334b75", relief="flat",
+                         borderwidth=0, padx=14, pady=12, font=("Cascadia Code", 9))
+        scroll = ttk.Scrollbar(panel, orient="vertical", command=output.yview)
+        output.configure(yscrollcommand=scroll.set)
+        output.pack(side="left", fill="both", expand=True)
+        scroll.pack(side="right", fill="y")
+        if not entries:
+            output.insert("end", "No application actions have been logged yet.")
+        for entry in entries:
+            timestamp = str(entry.get("timestamp", "unknown time"))
+            action = str(entry.get("action", "unknown action"))
+            details = entry.get("details", {})
+            try:
+                local_time = datetime.fromisoformat(timestamp.replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+            except ValueError:
+                local_time = timestamp
+            output.insert("end", f"{local_time}  |  {action}\\n")
+            if isinstance(details, dict):
+                for key, value in details.items():
+                    output.insert("end", f"    {key}: {json.dumps(value, ensure_ascii=False, default=str)}\\n")
+            output.insert("end", "\\n")
+        output.configure(state="disabled")
+        output.see("1.0")
     def toggle_completed_view(self) -> None:
         self._show_completed = not self._show_completed
+        self._log("completed_view_toggled", enabled=self._show_completed)
         self.completed_button.set_text("Back to search" if self._show_completed else "Completed")
         self.refresh()
 
     def edit_ratings(self, path: Path) -> None:
+        self._log("ratings_dialog_opened", file=str(path.relative_to(self.store.root)), name=path.name)
         state = self.store.file_state(path)
         dialog = tk.Toplevel(self.root)
         dialog.title("File ratings")
@@ -465,12 +515,16 @@ class FileBrowserApp:
                   width=3, anchor="e").pack(side="right", padx=(10, 0))
 
         def save_ratings() -> None:
-            self.store.set_file_state(path, difficulty=round(difficulty.get()), performance=round(performance.get()))
+            difficulty_score = round(difficulty.get())
+            performance_score = round(performance.get())
+            self.store.set_file_state(path, difficulty=difficulty_score, performance=performance_score)
+            self._log("ratings_saved", file=str(path.relative_to(self.store.root)), difficulty=difficulty_score, performance=performance_score)
             dialog.destroy()
             self.refresh()
 
         def reset_ratings() -> None:
             self.store.clear_file_ratings(path)
+            self._log("ratings_reset", file=str(path.relative_to(self.store.root)), name=path.name)
             dialog.destroy()
             self.refresh()
 
@@ -489,13 +543,22 @@ class FileBrowserApp:
         path = getattr(self, "_selected_file_path", None)
         return path if path is not None and path.is_file() else None
 
+    def _log(self, action: str, **details) -> None:
+        try:
+            self.store.log_action(action, **details)
+        except OSError:
+            pass
+
     def _record_open(self, path: Path) -> None:
         try:
             self.store.record_opened(path)
+            self._log("file_opened", file=str(path.relative_to(self.store.root)), name=path.name,
+                      extension=path.suffix.lower(), size_bytes=path.stat().st_size)
         except (OSError, ValueError):
             pass
 
     def show_recents(self) -> None:
+        self._log("recents_viewed")
         recent = self.store.recent_files()
         dialog = tk.Toplevel(self.root)
         dialog.title("Recently opened")
@@ -505,7 +568,8 @@ class FileBrowserApp:
         dialog.transient(self.root)
         shell = ttk.Frame(dialog, style="App.TFrame", padding=22)
         shell.pack(fill="both", expand=True)
-        ttk.Label(shell, text="RECENTS", style="DialogHeader.TLabel").pack(anchor="w", pady=(0, 14))
+        ttk.Label(shell, text="RECENTS", style="DialogHeader.TLabel").pack(anchor="w", pady=(0, 8))
+        RoundedButton(shell, "Logs", self.show_logs).pack(anchor="e", pady=(0, 12))
         if not recent:
             ttk.Label(shell, text="Files opened through this app will appear here.", style="Subtitle.TLabel").pack(anchor="w")
             return
@@ -538,6 +602,7 @@ class FileBrowserApp:
                     previous.configure(highlightbackground=self.BORDER, bg="#172235")
                 self._selected_recent_tile = selected_tile
                 self._selected_file_path = target
+                self._log("recent_file_selected", file=str(target.relative_to(self.store.root)), name=target.name)
                 selected_tile.configure(highlightbackground=self.ACCENT, bg="#354b6b")
                 name_label.configure(bg="#354b6b")
                 location_label.configure(bg="#354b6b")
@@ -556,6 +621,7 @@ class FileBrowserApp:
         canvas.bind("<Button-4>", lambda _e: canvas.yview_scroll(-1, "units"))
         canvas.bind("<Button-5>", lambda _e: canvas.yview_scroll(1, "units"))
     def open_selected(self) -> None:
+        self._log("open_file_button_clicked")
         path = self.selected_path()
         if path is None:
             messagebox.showinfo("Open file", "Select a file first.", parent=self.root)
@@ -567,6 +633,7 @@ class FileBrowserApp:
             messagebox.showerror("Could not open file", str(error), parent=self.root)
 
     def open_with_word(self) -> None:
+        self._log("open_with_word_button_clicked")
         path = self.selected_path()
         if path is None:
             messagebox.showinfo("Open with Word", "Select a file first.", parent=self.root)
@@ -585,12 +652,14 @@ class FileBrowserApp:
             messagebox.showerror("Could not open with Word", str(error), parent=self.root)
 
     def open_data_folder(self) -> None:
+        self._log("data_folder_open_requested", folder=str(self.store.root))
         try:
             open_with_system(self.store.root)
         except Exception as error:
             messagebox.showerror("Could not open folder", str(error), parent=self.root)
 
     def edit_selected(self) -> None:
+        self._log("edit_text_button_clicked")
         path = self.selected_path()
         if path is None:
             messagebox.showinfo("Edit text file", "Select a file first.", parent=self.root)
@@ -649,6 +718,7 @@ class FileBrowserApp:
                 messagebox.showerror("Save failed", str(error), parent=editor)
                 return
 
+            self._log("text_file_saved", file=str(path.relative_to(self.store.root)), backup=str(backup) if backup else None, bytes_written=len(new_content.encode("utf-8")))
             if backup is None:
                 messagebox.showinfo("Saved", "No changes to save.", parent=editor)
             else:
