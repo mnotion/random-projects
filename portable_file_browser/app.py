@@ -395,7 +395,7 @@ class FileBrowserApp:
             self.edit_ratings(self._row_data[row]["path"])
 
     def _table_double_click(self, event):
-        row = int(self.results.canvasy(event.y) // 40)
+        row = int(self.results.canvasy(event.y) // self._row_height)
         if 0 <= row < len(self._row_data):
             self._selected_item = row
             self.open_selected()
