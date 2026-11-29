@@ -531,7 +531,17 @@ class FileBrowserApp:
             name_label.pack(fill="x", pady=(3, 0))
             location_label = tk.Label(tile, text=path.relative_to(self.store.root).as_posix(), bg="#172235", fg=self.MUTED, font=("Segoe UI", 9), anchor="w")
             location_label.pack(fill="x")
+            def select_recent(_event=None, target=path, selected_tile=tile):
+                previous = getattr(self, "_selected_recent_tile", None)
+                if previous is not None:
+                    previous.configure(highlightbackground=self.BORDER, bg="#172235")
+                self._selected_recent_tile = selected_tile
+                self._selected_file_path = target
+                selected_tile.configure(highlightbackground=self.ACCENT, bg="#354b6b")
+                name_label.configure(bg="#354b6b")
+                location_label.configure(bg="#354b6b")
             def open_recent(_event=None, target=path):
+                self._selected_file_path = target
                 try:
                     open_with_system(target)
                     self._record_open(target)
@@ -539,7 +549,8 @@ class FileBrowserApp:
                 except Exception as error:
                     messagebox.showerror("Could not open file", str(error), parent=dialog)
             for widget in (tile, name_label, location_label):
-                widget.bind("<Button-1>", open_recent)
+                widget.bind("<Button-1>", select_recent)
+                widget.bind("<Double-Button-1>", open_recent)
         canvas.bind("<MouseWheel>", lambda e: (canvas.yview_scroll(-1 if e.delta > 0 else 1, "units"), "break"))
         canvas.bind("<Button-4>", lambda _e: canvas.yview_scroll(-1, "units"))
         canvas.bind("<Button-5>", lambda _e: canvas.yview_scroll(1, "units"))
