@@ -212,39 +212,31 @@ class FileBrowserApp:
 
         list_panel = ttk.Frame(outer, style="Panel.TFrame", padding=1)
         list_panel.pack(fill="both", expand=True)
-        columns = ("name", "path", "size", "completed", "ratings")
-        self.results = ttk.Treeview(list_panel, columns=columns, show="headings",
-                                    selectmode="browse")
-        self.results.heading("name", text="FILE")
-        self.results.heading("path", text="LOCATION")
-        self.results.heading("size", text="SIZE", anchor="e")
-        self.results.heading("completed", text="DONE", anchor="center")
-        self.results.heading("ratings", text="D  /  F", anchor="center")
-        self.results.column("name", width=300, minwidth=210, anchor="w")
-        self.results.column("path", width=500, minwidth=250, anchor="w")
-        self.results.column("size", width=110, minwidth=85, anchor="e")
-        self.results.column("completed", width=105, minwidth=85, anchor="center")
-        self.results.column("ratings", width=260, minwidth=210, anchor="center")
-        self.results.tag_configure("odd", background="#1b293d")
-        self.results.tag_configure("even", background="#172235")
-        self.results.tag_configure("word", foreground=self.GOLD)
-        self.results.tag_configure("pdf", foreground=self.GOLD)
-        self.results.tag_configure("completed", foreground=self.GOLD)
-        self.results.tag_configure("hover", background="#35435a", foreground="#ffe29a")
-        scrollbar = ttk.Scrollbar(list_panel, orient="vertical", command=self.results.yview)
+        table_head = ttk.Frame(list_panel, style="Panel.TFrame")
+        table_head.pack(fill="x", padx=12, pady=(8, 4))
+        for label, weight, anchor in (("FILE", 3, "w"), ("LOCATION", 5, "w"), ("SIZE", 1, "e"), ("DONE", 1, "center"), ("D  /  F", 2, "center")):
+            col = len(table_head.winfo_children())
+            table_head.columnconfigure(col, weight=weight, uniform="table-cols")
+            ttk.Label(table_head, text=label, style="Subtitle.TLabel", anchor=anchor).grid(row=0, column=col, sticky="ew", padx=8)
+        body = ttk.Frame(list_panel, style="Panel.TFrame")
+        body.pack(fill="both", expand=True, padx=12, pady=(0, 12))
+        self.results = tk.Canvas(body, bg="#172235", highlightthickness=0, bd=0)
+        scrollbar = ttk.Scrollbar(body, orient="vertical", command=self.results.yview)
         self.results.configure(yscrollcommand=scrollbar.set)
-        self.results.pack(side="left", fill="both", expand=True, padx=(12, 0), pady=12)
-        scrollbar.pack(side="right", fill="y", padx=(0, 8), pady=12)
-        self.results.bind("<Button-1>", self.on_results_click)
-        self.results.bind("<Double-1>", lambda _event: self.open_selected())
-        self.results.bind("<Motion>", self._on_row_hover)
-        self.results.bind("<Leave>", self._clear_row_hover)
+        self.results.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+        self.results.bind("<Configure>", self._draw_rows)
         self.results.bind("<MouseWheel>", self._smooth_mousewheel)
         self.results.bind("<Button-4>", lambda _e: self._smooth_scroll(-1))
         self.results.bind("<Button-5>", lambda _e: self._smooth_scroll(1))
+        self.results.bind("<Motion>", self._table_hover)
+        self.results.bind("<Leave>", self._clear_table_hover)
+        self.results.bind("<Button-1>", self._table_click)
+        self.results.bind("<Double-Button-1>", self._table_double_click)
         self._scroll_after_id = None
-        self._hovered_item = None
-
+        self._hover_row = None
+        self._row_bounds = []
+        self._row_data = []
         actions_panel = ttk.Frame(outer, style="App.TFrame")
         actions_panel.pack(fill="x", pady=(22, 0))
         RoundedButton(actions_panel, "Open file", self.open_selected, primary=True).pack(side="left")
@@ -280,105 +272,144 @@ class FileBrowserApp:
         self.root.after(520, self._animate_indicator)
 
     def refresh(self) -> None:
-        self._refresh_generation += 1
-        generation = self._refresh_generation
-        for item in self.results.get_children():
-            self.results.delete(item)
-        self._visible_paths.clear()
+        self._row_data = []
+        self._selected_item = None
         files = self.store.completed_files() if self._show_completed else self.store.search(self.query.get())
-        self.count_label.configure(text=f"{len(files):,} {'completed' if self._show_completed else 'files'}")
-        for index, path in enumerate(files):
-            relative = path.relative_to(self.store.root)
+        label = "completed" if self._show_completed else "files"
+        self.count_label.configure(text=f"{len(files):,} {label}")
+        for path in files:
             try:
                 size = path.stat().st_size
             except OSError:
                 size = 0
-            item_id = str(index)
-            self._visible_paths[item_id] = path
-            extension = path.suffix.casefold()
             state = self.store.file_state(path)
-            done = "✓  Done" if state.get("completed") is True else "○  Mark"
-            difficulty = state.get("difficulty", "—")
-            performance = state.get("performance", "—")
-            ratings = f"{difficulty}     /     {performance}"
-            tags = ["odd" if index % 2 else "even"]
-            if extension in {".doc", ".docx"}:
-                tags.append("word")
-            elif extension == ".pdf":
-                tags.append("pdf")
-            if state.get("completed") is True:
-                tags.append("completed")
-            values = (path.name, relative.as_posix(), self._format_size(size), done, ratings)
+            self._row_data.append({"path": path, "name": path.name,
+                "location": path.relative_to(self.store.root).as_posix(),
+                "size": self._format_size(size), "done": state.get("completed") is True,
+                "difficulty": state.get("difficulty", "—"),
+                "performance": state.get("performance", "—"),
+                "extension": path.suffix.casefold()})
+        self._draw_rows()
+        self.status.set(f"{len(files):,} {'completed' if self._show_completed else 'searchable'} file(s)")
 
-            def add_row(i=item_id, v=values, t=tuple(tags), g=generation, delay=index) -> None:
-                if g != self._refresh_generation:
-                    return
-                self.results.insert("", "end", iid=i, values=v, tags=t)
+    def _score_colour(self, value, kind):
+        try:
+            score = float(value)
+        except (TypeError, ValueError):
+            return self.MUTED
+        if kind == "difficulty":
+            return self.GREEN if score <= 3 else ("#ff626b" if score >= 7 else self.GOLD)
+        return self.GREEN if score >= 7 else ("#ff626b" if score < 4 else self.GOLD)
 
-            # A short stagger gives the list a gentle entrance without delaying large folders.
-            if index < 18:
-                self.root.after(index * 12, add_row)
-            elif index == 18:
-                self.root.after(18 * 12, add_row)
+    def _draw_rows(self, _event=None):
+        if not hasattr(self, "_row_data"):
+            return
+        canvas = self.results
+        canvas.delete("all")
+        width = max(canvas.winfo_width(), 600)
+        row_height = 40
+        ratios = (0.25, 0.43, 0.09, 0.10, 0.13)
+        edges = [0]
+        for ratio in ratios:
+            edges.append(edges[-1] + width * ratio)
+        self._row_bounds = []
+        for index, item in enumerate(self._row_data):
+            y0, y1 = index * row_height, (index + 1) * row_height
+            tag = "row_" + str(index)
+            bg = "#1b293d" if index % 2 else "#172235"
+            canvas.create_rectangle(0, y0, width, y1, fill=bg, outline="", tags=(tag,))
+            self._row_bounds.append((y0, y1))
+            ext = item["extension"]
+            name_colour = "#8fb5ff" if ext in {".doc", ".docx"} else ("#ff7777" if ext == ".pdf" else self.GOLD)
+            vals = (item["name"], item["location"], item["size"])
+            cols = (name_colour, self.MUTED, self.TEXT)
+            for col in range(3):
+                anchor = "e" if col == 2 else "w"
+                x = edges[col + 1] - 8 if anchor == "e" else edges[col] + 8
+                canvas.create_text(x, y0 + row_height/2, text=vals[col], fill=cols[col], anchor=anchor,
+                    font=("Segoe UI Semibold" if col == 0 else "Segoe UI", 9), tags=(tag,))
+            left, right = edges[3], edges[4]
+            if item["done"]:
+                canvas.create_text((left+right)/2 - 16, y0+row_height/2, text="✓", fill=self.GREEN,
+                    font=("Segoe UI Semibold", 11), tags=(tag,))
+                canvas.create_text((left+right)/2 + 5, y0+row_height/2, text="Done", fill=self.GREEN,
+                    font=("Segoe UI", 9), tags=(tag,))
             else:
-                self.root.after(18 * 12, add_row)
-        view = "completed" if self._show_completed else "searchable"
-        self.status.set(
-            f"{len(files):,} {view} file(s)  ·  Click Done to toggle completion, or ratings to edit."
-        )
+                canvas.create_text((left+right)/2, y0+row_height/2, text="○  Mark", fill=self.TEXT,
+                    font=("Segoe UI", 9), tags=(tag,))
+            left, right = edges[4], edges[5]
+            center = (left + right) / 2
+            canvas.create_text(center-24, y0+row_height/2, text=str(item["difficulty"]),
+                fill=self._score_colour(item["difficulty"], "difficulty"), font=("Segoe UI Semibold", 9), tags=(tag,))
+            canvas.create_text(center, y0+row_height/2, text="/", fill=self.MUTED, font=("Segoe UI", 9), tags=(tag,))
+            canvas.create_text(center+24, y0+row_height/2, text=str(item["performance"]),
+                fill=self._score_colour(item["performance"], "performance"), font=("Segoe UI Semibold", 9), tags=(tag,))
+        canvas.configure(scrollregion=(0, 0, width, max(len(self._row_data)*row_height, canvas.winfo_height())))
+
+    def _table_hover(self, event):
+        row = int(self.results.canvasy(event.y) // 40)
+        if row == self._hover_row:
+            return
+        self._clear_table_hover()
+        if 0 <= row < len(self._row_data):
+            self._hover_row = row
+            y0, y1 = self._row_bounds[row]
+            self.results.create_rectangle(0, y0, self.results.winfo_width(), y1,
+                fill="#35435a", outline="", tags=("hover_overlay",))
+            self.results.tag_lower("hover_overlay")
+
+    def _clear_table_hover(self, _event=None):
+        self.results.delete("hover_overlay")
+        self._hover_row = None
+
+    def _table_click(self, event):
+        row = int(self.results.canvasy(event.y) // 40)
+        if not 0 <= row < len(self._row_data):
+            return
+        self._selected_item = row
+        x = self.results.canvasx(event.x)
+        width = max(self.results.winfo_width(), 600)
+        if width * 0.68 <= x < width * 0.87:
+            path = self._row_data[row]["path"]
+            state = self.store.file_state(path)
+            self.store.set_file_state(path, completed=state.get("completed") is not True)
+            self.refresh()
+        elif x >= width * 0.87:
+            self.edit_ratings(self._row_data[row]["path"])
+
+    def _table_double_click(self, event):
+        row = int(self.results.canvasy(event.y) // 40)
+        if 0 <= row < len(self._row_data):
+            self._selected_item = row
+            self.open_selected()
 
     def _smooth_mousewheel(self, event):
-        self._smooth_scroll(-1 if event.delta > 0 else 1)
+        direction = -1 if event.delta > 0 else 1
+        self._smooth_scroll(direction)
         return "break"
 
     def _smooth_scroll(self, direction):
         if self._scroll_after_id:
             self.root.after_cancel(self._scroll_after_id)
-        remaining = {"steps": 3}
+        remaining = {"steps": 5}
         def step():
             if remaining["steps"] <= 0:
                 self._scroll_after_id = None
                 return
             self.results.yview_scroll(direction, "units")
             remaining["steps"] -= 1
-            self._scroll_after_id = self.root.after(16, step)
+            self._scroll_after_id = self.root.after(12, step)
         step()
 
-    def _on_row_hover(self, event):
-        item = self.results.identify_row(event.y)
-        if item == self._hovered_item:
-            return
-        self._clear_row_hover()
-        self._hovered_item = item or None
-        if item:
-            tags = list(self.results.item(item, "tags"))
-            self.results.item(item, tags=tuple(tags + ["hover"]))
-
-    def _clear_row_hover(self, _event=None):
-        if self._hovered_item and self.results.exists(self._hovered_item):
-            tags = list(self.results.item(self._hovered_item, "tags"))
-            self.results.item(self._hovered_item, tags=tuple(t for t in tags if t != "hover"))
-        self._hovered_item = None
+    def selected_path(self) -> Path | None:
+        if self._selected_item is None or self._selected_item >= len(self._row_data):
+            return None
+        return self._row_data[self._selected_item]["path"]
 
     def toggle_completed_view(self) -> None:
         self._show_completed = not self._show_completed
         self.completed_button.set_text("Back to search" if self._show_completed else "Completed")
         self.refresh()
-
-    def on_results_click(self, event: tk.Event) -> None:
-        item = self.results.identify_row(event.y)
-        column = self.results.identify_column(event.x)
-        if not item:
-            return
-        path = self._visible_paths.get(item)
-        if path is None:
-            return
-        if column == "#4":
-            state = self.store.file_state(path)
-            self.store.set_file_state(path, completed=state.get("completed") is not True)
-            self.refresh()
-        elif column == "#5":
-            self.edit_ratings(path)
 
     def edit_ratings(self, path: Path) -> None:
         state = self.store.file_state(path)
