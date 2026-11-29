@@ -34,6 +34,7 @@ class FileStore:
         self.root = Path(root).expanduser().resolve()
         self.backup_dir = self.root / "backups"
         self.state_file = self.root / ".file_browser_state.json"
+        self.log_file = self.root / ".file_browser_logs.jsonl"
         self._state: dict[str, dict[str, object]] = {}
         self.max_index_bytes = max_index_bytes
         self._write_lock = threading.RLock()
@@ -59,6 +60,33 @@ class FileStore:
         temporary.write_text(json.dumps(self._state, indent=2, sort_keys=True), encoding="utf-8")
         os.replace(temporary, self.state_file)
 
+    def log_action(self, action: str, **details: object) -> None:
+        """Append a timestamped audit event for an application action."""
+        self.root.mkdir(parents=True, exist_ok=True)
+        entry = {"timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                 "action": str(action), "details": details}
+        line = json.dumps(entry, ensure_ascii=False, default=str)
+        with self._write_lock:
+            with self.log_file.open("a", encoding="utf-8") as output:
+                output.write(line + "\n")
+
+    def read_logs(self) -> list[dict[str, object]]:
+        """Read audit events in reverse chronological order."""
+        if not self.log_file.is_file():
+            return []
+        entries: list[dict[str, object]] = []
+        try:
+            with self.log_file.open("r", encoding="utf-8") as source:
+                for line in source:
+                    try:
+                        item = json.loads(line)
+                        if isinstance(item, dict):
+                            entries.append(item)
+                    except json.JSONDecodeError:
+                        continue
+        except OSError:
+            return []
+        return list(reversed(entries))
     def file_state(self, path: Path | str) -> dict[str, object]:
         target = self.resolve_file(path)
         relative = target.relative_to(self.root).as_posix()
@@ -188,7 +216,7 @@ class FileStore:
                 if candidate.is_symlink():
                     continue
                 try:
-                    if candidate.is_file() and candidate != self.state_file:
+                    if candidate.is_file() and candidate not in {self.state_file, self.log_file}:
                         yield candidate
                 except OSError:
                     continue
