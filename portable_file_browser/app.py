@@ -536,7 +536,7 @@ class FileBrowserApp:
             editor.destroy()
             self.refresh()
 
-        buttons = ttk.Frame(frame)
+        buttons = ttk.Frame(frame, style="Panel.TFrame")
         buttons.grid(row=3, column=0, columnspan=2, sticky="e", pady=(8, 0))
         RoundedButton(buttons, "Save changes", save, primary=True).pack(side="right")
         RoundedButton(buttons, "Cancel", editor.destroy).pack(side="right", padx=(0, 9))
