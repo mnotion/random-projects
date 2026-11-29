@@ -89,6 +89,8 @@ class FileBrowserApp:
                         font=("Segoe UI", 10))
         style.configure("Section.TLabel", background=self.PANEL, foreground=self.TEXT,
                         font=("Segoe UI Semibold", 11))
+        style.configure("DialogHeader.TLabel", background=self.PANEL, foreground=self.TEXT,
+                        font=("Segoe UI Semibold", 21))
         style.configure("Muted.TLabel", background=self.PANEL, foreground=self.MUTED,
                         font=("Segoe UI", 9))
         style.configure("Status.TLabel", background=self.BG, foreground=self.MUTED,
@@ -280,8 +282,10 @@ class FileBrowserApp:
             # A short stagger gives the list a gentle entrance without delaying large folders.
             if index < 18:
                 self.root.after(index * 12, add_row)
+            elif index == 18:
+                self.root.after(18 * 12, add_row)
             else:
-                add_row()
+                self.root.after(18 * 12, add_row)
         view = "completed" if self._show_completed else "searchable"
         self.status.set(
             f"{len(files):,} {view} file(s)  ·  Click Done to toggle completion, or ratings to edit."
@@ -319,7 +323,7 @@ class FileBrowserApp:
         dialog.geometry("430x340")
         frame = ttk.Frame(dialog, style="Panel.TFrame", padding=22)
         frame.pack(fill="both", expand=True, padx=12, pady=12)
-        ttk.Label(frame, text="Rate this file", style="Header.TLabel").pack(anchor="w")
+        ttk.Label(frame, text="Rate this file", style="DialogHeader.TLabel").pack(anchor="w")
         ttk.Label(frame, text=path.name, style="Muted.TLabel").pack(anchor="w", pady=(4, 20))
         difficulty = tk.IntVar(value=int(state.get("difficulty", 5)))
         performance = tk.IntVar(value=int(state.get("performance", 5)))
