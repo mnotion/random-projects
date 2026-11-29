@@ -336,24 +336,27 @@ class FileBrowserApp:
             name_colour = "#8fb5ff" if ext in {".doc", ".docx"} else ("#ff7777" if ext == ".pdf" else self.GOLD)
             vals = (item["name"], item["location"], item["size"])
             cols = (name_colour, self.MUTED, self.TEXT)
+            fonts = (name_font, regular_font, regular_font)
             for col in range(3):
+                cell_width = max(12, edges[col + 1] - edges[col] - 18)
+                display_text = self._fit_cell_text(vals[col], fonts[col], cell_width)
                 anchor = "e" if col == 2 else "w"
                 x = edges[col + 1] - 8 if anchor == "e" else edges[col] + 8
-                canvas.create_text(x, y0 + row_height/2, text=vals[col], fill=cols[col], anchor=anchor,
-                    font=("Segoe UI Semibold" if col == 0 else "Segoe UI", 9), tags=(tag,))
+                canvas.create_text(x, y0 + row_height/2, text=display_text, fill=cols[col], anchor=anchor,
+                    font=fonts[col], tags=(tag,))
             left, right = edges[3], edges[4]
             if item["done"]:
                 canvas.create_text((left+right)/2 - 16, y0+row_height/2, text="✓", fill=self.GREEN,
-                    font=("Segoe UI Semibold", 11), tags=(tag,))
+                    font=check_font, tags=(tag,))
                 canvas.create_text((left+right)/2 + 5, y0+row_height/2, text="Done", fill=self.GREEN,
-                    font=("Segoe UI", 9), tags=(tag,))
+                    font=regular_font, tags=(tag,))
             else:
                 canvas.create_text((left+right)/2, y0+row_height/2, text="○  Mark", fill=self.TEXT,
                     font=("Segoe UI", 9), tags=(tag,))
             left, right = edges[4], edges[5]
             center = (left + right) / 2
             canvas.create_text(center-24, y0+row_height/2, text=str(item["difficulty"]),
-                fill=self._score_colour(item["difficulty"], "difficulty"), font=("Segoe UI Semibold", 9), tags=(tag,))
+                fill=self._score_colour(item["difficulty"], "difficulty"), font=score_font, tags=(tag,))
             canvas.create_text(center, y0+row_height/2, text="/", fill=self.MUTED, font=("Segoe UI", 9), tags=(tag,))
             canvas.create_text(center+24, y0+row_height/2, text=str(item["performance"]),
                 fill=self._score_colour(item["performance"], "performance"), font=("Segoe UI Semibold", 9), tags=(tag,))
