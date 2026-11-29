@@ -352,14 +352,14 @@ class FileBrowserApp:
                     font=regular_font, tags=(tag,))
             else:
                 canvas.create_text((left+right)/2, y0+row_height/2, text="○  Mark", fill=self.TEXT,
-                    font=("Segoe UI", 9), tags=(tag,))
+                    font=regular_font, tags=(tag,))
             left, right = edges[4], edges[5]
             center = (left + right) / 2
             canvas.create_text(center-24, y0+row_height/2, text=str(item["difficulty"]),
                 fill=self._score_colour(item["difficulty"], "difficulty"), font=score_font, tags=(tag,))
             canvas.create_text(center, y0+row_height/2, text="/", fill=self.MUTED, font=("Segoe UI", 9), tags=(tag,))
             canvas.create_text(center+24, y0+row_height/2, text=str(item["performance"]),
-                fill=self._score_colour(item["performance"], "performance"), font=("Segoe UI Semibold", 9), tags=(tag,))
+                fill=self._score_colour(item["performance"], "performance"), font=score_font, tags=(tag,))
         canvas.configure(scrollregion=(0, 0, width, max(len(self._row_data)*row_height, canvas.winfo_height())))
 
     def _table_hover(self, event):
