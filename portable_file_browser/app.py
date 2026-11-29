@@ -331,8 +331,9 @@ class FileBrowserApp:
         for index, item in enumerate(self._row_data):
             y0, y1 = index * row_height, (index + 1) * row_height
             tag = "row_" + str(index)
-            bg = "#1b293d" if index % 2 else "#172235"
-            canvas.create_rectangle(0, y0, width, y1, fill=bg, outline="", tags=(tag,))
+            bg = "#3b5275" if index == self._selected_item else ("#1b293d" if index % 2 else "#172235")
+            outline = "#86aaff" if index == self._selected_item else ""
+            canvas.create_rectangle(1, y0 + 1, width - 1, y1 - 1, fill=bg, outline=outline, width=2 if index == self._selected_item else 0, tags=(tag,))
             self._row_bounds.append((y0, y1))
             ext = item["extension"]
             name_colour = "#8fb5ff" if ext in {".doc", ".docx"} else ("#ff7777" if ext == ".pdf" else self.GOLD)
@@ -369,11 +370,11 @@ class FileBrowserApp:
         if row == self._hover_row:
             return
         self._clear_table_hover()
-        if 0 <= row < len(self._row_data):
+        if 0 <= row < len(self._row_data) and row != self._selected_item:
             self._hover_row = row
             y0, y1 = self._row_bounds[row]
-            self.results.create_rectangle(0, y0, self.results.winfo_width(), y1,
-                fill="#35435a", outline="", tags=("hover_overlay",))
+            self.results.create_rectangle(1, y0 + 1, self.results.winfo_width() - 1, y1 - 1,
+                fill="#263750", outline="", tags=("hover_overlay",))
             self.results.tag_lower("hover_overlay")
 
     def _clear_table_hover(self, _event=None):
