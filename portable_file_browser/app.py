@@ -418,11 +418,6 @@ class FileBrowserApp:
             self._scroll_after_id = self.root.after(12, step)
         step()
 
-    def selected_path(self) -> Path | None:
-        if self._selected_item is None or self._selected_item >= len(self._row_data):
-            return None
-        return self._row_data[self._selected_item]["path"]
-
     def toggle_completed_view(self) -> None:
         self._show_completed = not self._show_completed
         self.completed_button.set_text("Back to search" if self._show_completed else "Completed")
