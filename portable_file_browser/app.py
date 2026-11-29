@@ -271,6 +271,7 @@ class FileBrowserApp:
     def refresh(self) -> None:
         self._row_data = []
         self._selected_item = None
+        self._selected_file_path = None
         files = self.store.completed_files() if self._show_completed else self.store.search(self.query.get())
         label = "completed" if self._show_completed else "files"
         self.count_label.configure(text=f"{len(files):,} {label}")
@@ -384,6 +385,8 @@ class FileBrowserApp:
         if not 0 <= row < len(self._row_data):
             return
         self._selected_item = row
+        self._selected_file_path = self._row_data[row]["path"]
+        self._draw_rows()
         x = self.results.canvasx(event.x)
         width = max(self.results.winfo_width(), 600)
         if width * 0.77 <= x < width * 0.87:
@@ -398,6 +401,8 @@ class FileBrowserApp:
         row = int(self.results.canvasy(event.y) // self._row_height)
         if 0 <= row < len(self._row_data):
             self._selected_item = row
+            self._selected_file_path = self._row_data[row]["path"]
+            self._draw_rows()
             self.open_selected()
 
     def _smooth_mousewheel(self, event):
@@ -480,9 +485,8 @@ class FileBrowserApp:
         dialog.geometry(f"+{x}+{y}")
 
     def selected_path(self) -> Path | None:
-        if self._selected_item is None or self._selected_item >= len(self._row_data):
-            return None
-        return self._row_data[self._selected_item]["path"]
+        path = getattr(self, "_selected_file_path", None)
+        return path if path is not None and path.is_file() else None
 
     def _record_open(self, path: Path) -> None:
         try:
